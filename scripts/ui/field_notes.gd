@@ -37,7 +37,8 @@ func setup(g):
 	return self
 
 func wipe()->void:
-	target=0;sector=-1;band=-1;warn=0.;crows.clear();medal={};others={};paid=0.;card={}
+	for pid in crows.keys():birds(pid,crows[pid],false)
+	target=0;sector=-1;band=-1;warn=0.;medal={};others={};paid=0.;card={}
 
 func heard(kind:String,a:Array)->void:
 	match kind:
@@ -52,8 +53,8 @@ func heard(kind:String,a:Array)->void:
 			warn=a[0]
 			if warn>0.:game.sound.ui("note")
 		"crows":
-			if a[2]:crows[a[0]]=a[1];croak=0.
-			else:crows.erase(a[0])
+			birds(a[0],a[1],a[2])
+			if a[2]:croak=0.
 			if a[0]==game.session.local_id:warn=0.
 		"medal":
 			if a[0]==game.session.local_id:
@@ -63,15 +64,20 @@ func heard(kind:String,a:Array)->void:
 				if p:others={"text":"%s   %s"%[p.callsign,MEDALS.get(a[1],"")],"left":4.}
 		"debrief":card=a[0]
 
+func birds(pid:int,at:Vector3,on:bool)->void:
+	if on:crows[pid]=at
+	else:crows.erase(pid)
+	if is_instance_valid(game.field) and game.field.fauna and game.field.fauna.has_method("crows"):game.field.fauna.crows(at,on,pid)
+
 func _process(dt:float)->void:
 	var s=game.session
 	visible=s.stage=="field" and s.match_state!=null and game.menu.screen=="" and !game.bullet.playing
 	if s.stage!="field" or !s.match_state:return
 	told+=dt;warn=maxf(0.,warn-dt)
 	croak-=dt
-	if croak<=0. and !crows.is_empty() and game.sound.bank.has("crows"):
+	if croak<=0. and !crows.is_empty():
 		croak=7.
-		for at in crows.values():game.sound.emit("crows",at+Vector3.UP*14.)
+		if game.sound.has_method("pick") or game.sound.bank.has("crows"):for at in crows.values():game.sound.emit("crows",at+Vector3.UP*14.)
 	next-=dt
 	if next<=0.:
 		next=.2
