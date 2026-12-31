@@ -12,6 +12,30 @@ func arg(id:String,other:String)->String:
 		if a.begins_with("--"+id+"="):return a.get_slice("=",1)
 	return other
 func num(id:String,other:float)->float:return float(arg(id,str(other)))
+# Places beside a path with bare ground under the camera and an open field behind.
+func search(f,count:int)->Array:
+	var sun:Vector3=g.clock.sun.global_basis.z
+	var way:=Vector2(sun.x,sun.z).normalized().rotated(-deg_to_rad(num("side",28.)))
+	var right:=Vector2(-way.y,way.x)
+	var dice:=RandomNumberGenerator.new();dice.seed=int(arg("seed","1"))
+	var found:=[]
+	for i in 60000:
+		var at:=Vector2(dice.randf_range(-105,105),dice.randf_range(-105,105))
+		if f.beyond(at.x,at.y)>-14. or f.near_hut(at,12.) or f.water_distance(at.x,at.y)<5.:continue
+		var beside:float=f.trail(at.x,at.y)
+		if beside<1.3 or beside>2.6:continue
+		var eye:=at-way*num("far",5.)-right*num("shift",1.3)
+		if f.trail(eye.x,eye.y)>.7 or f.trail(eye.x+way.x*1.6,eye.y+way.y*1.6)>1.1:continue
+		var ground:float=f.height(at.x,at.y)
+		if absf(ground-f.height(eye.x,eye.y))>.5:continue
+		var open:=true
+		for d in [7.,12.,18.,26.,36.]:
+			var p:Vector2=at+way*d
+			if f.woods(p)>.2 or f.near_hut(p,4.) or f.height(p.x,p.y)>ground+1.2:open=false;break
+		if !open or found.any(func(o):return o.distance_to(at)<12.):continue
+		found.append(at)
+		if found.size()>=count:break
+	return found.map(func(p):return "%.1f,%.1f"%[p.x,p.y])
 func run()->void:
 	RenderingServer.render_loop_enabled=false
 	g=load("res://scenes/range.tscn").instantiate()
@@ -26,7 +50,10 @@ func run()->void:
 	var f=g.field
 	g.clock.settings(g.cfg.values,int(arg("weather","1")))
 	g.cam.keep_aspect=Camera3D.KEEP_WIDTH;g.cam.weapon.hide()
-	for spot in arg("spot","18,14").split(";"):
+	g.clock.update(num("hour",6.6),Vector3.ZERO)
+	var spots:=arg("spot","18,14").split(";")
+	if arg("find","")!="":spots=PackedStringArray(search(f,int(arg("find","6"))))
+	for spot in spots:
 		var at:=Vector2(float(spot.get_slice(",",0)),float(spot.get_slice(",",1)))
 		var feet:=Vector3(at.x,f.floor_at(at.x,at.y),at.y)
 		g.clock.update(num("hour",6.6),feet)
