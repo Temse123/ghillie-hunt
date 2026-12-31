@@ -79,7 +79,7 @@ class Pools extends Node3D:
 			var flap:=sin(clock*21.+i*1.3)*.62*beat+.14
 			var set_v:Array=flight[detail-1]
 			set_v[0].put(body)
-			set_v[1].put(body*Transform3D(Basis(Vector3.RIGHT,-.5),Vector3(0,.258,-.165)))
+			set_v[1].put(body*Transform3D(Basis(Vector3.RIGHT,-.22),Vector3(0,.252,-.165)))
 			for s in [-1.,1.]:set_v[2 if s<0. else 3].put(body*Transform3D(Basis(Vector3.BACK,s*flap).scaled_local(Vector3(1.5,1.,1.25)),Vector3(s*.052,.248,-.075)))
 
 static func fleece()->ShaderMaterial:
@@ -93,8 +93,22 @@ static func fleece()->ShaderMaterial:
 			last.next_pass=layer;last=layer
 	return pelt
 
+# Fill in between the rows with a curve, so few numbers make a round body.
+static func curve(rows:Array,steps:int)->Array:
+	var out:=[]
+	for i in rows.size()-1:
+		for j in steps:
+			var t:=float(j)/steps
+			var row:=[]
+			for c in 4:row.append(cubic_interpolate(rows[i][c],rows[i+1][c],rows[maxi(0,i-1)][c],rows[mini(rows.size()-1,i+2)][c],t))
+			row[2]=maxf(row[2],.001);row[3]=maxf(row[3],.001)
+			out.append(row)
+	out.append(rows[-1])
+	return out
+
 static func smooth_tube(f:F,rows:Array,tone:Color,under:Color)->void:
 	var rings:=[]
+	if !f.coarse:rows=curve(rows,3)
 	for i in rows.size():
 		var row:Array=rows[i]
 		rings.append(F.superellipse(Vector3(0,row[1],row[0]),Vector2(row[2],row[3]),2.05,20))
@@ -107,10 +121,16 @@ static func smooth_tube(f:F,rows:Array,tone:Color,under:Color)->void:
 
 # Two segments and a foot, drawn in one line from the joint at the top.
 static func limb(f:F,rows:Array,tones:Array)->void:
-	for i in rows.size()-1:
-		var a:Array=rows[i]
-		var b:Array=rows[i+1]
-		f.sweep([Vector3(0,a[0],a[1]),Vector3(0,b[0],b[1])],[Vector2(a[2],a[3]),Vector2(b[2],b[3])],tones[mini(i,tones.size()-1)],2.,10)
+	var from:=f.positions.size()
+	var points:=[]
+	var sizes:=[]
+	for row in (rows if f.coarse else curve(rows,3)):
+		points.append(Vector3(0,row[0],row[1]));sizes.append(Vector2(row[2],row[3]))
+	f.sweep(points,sizes,tones[0],2.,12)
+	# The colour runs from the first tone at the top to the last at the foot.
+	for i in range(from,f.positions.size()):
+		var t:=clampf(inverse_lerp(rows[0][0],rows[-1][0],f.positions[i].y),0.,1.)*(tones.size()-1)
+		f.colors[i]=Color(tones[int(t)].lerp(tones[mini(int(t)+1,tones.size()-1)],fmod(t,1.)),f.finish)
 
 static func eyes(f:F,at:Vector3,size:float,tone:=Color("120d09"))->void:
 	f.finish=BARE
@@ -145,11 +165,11 @@ static func shape(f:F,key:String)->void:
 	var coat:=Color("86725a")
 	var pale:=Color("cfc3ad")
 	var copper:=Color("9a4a22")
-	var rust:=Color("a8592a")
+	var rust:=Color("8d5533")
 	var sock:=Color("2a211c")
 	var bristle:=Color("4a4037")
 	var grey:=Color("77736b")
-	var red:=Color("8f4a26")
+	var red:=Color("7d4629")
 	var ink:=Color("1b1c20")
 	match key:
 		"r_body":
@@ -216,28 +236,29 @@ static func shape(f:F,key:String)->void:
 			f.sweep([Vector3(0,-.130,.31),Vector3(0,-.145,.36),Vector3(0,-.150,.40)],[Vector2(.046,.046),Vector2(.030,.030),Vector2(.003,.003)],Color("e4dccd"),2.,14)
 		"fox_fu","fox_hu":
 			f.finish=PELT
-			if key=="fox_fu":limb(f,[[.03,.0,.040,.050],[-.06,.004,.030,.034],[-.155,.0,.019,.021]],[rust,rust.darkened(.35)])
-			else:limb(f,[[.04,.0,.044,.072],[-.05,-.010,.036,.050],[-.150,.004,.020,.024]],[rust,rust.darkened(.2)])
+			if key=="fox_fu":limb(f,[[.03,.0,.040,.050],[-.06,.004,.030,.034],[-.155,.0,.019,.021]],[rust,rust,sock.lerp(rust,.3)])
+			else:limb(f,[[.04,.0,.044,.072],[-.05,-.010,.036,.050],[-.150,.004,.020,.024]],[rust,rust,rust.darkened(.35)])
 		"fox_fl","fox_hl":
 			f.finish=PELT
-			limb(f,[[.012,.0,.019,.021],[-.08,.002,.0145,.015],[-.140,.0,.015,.016],[-.158,-.012,.017,.012],[-.162,-.034,.012,.007]],[sock])
+			limb(f,[[.012,.0,.019,.021],[-.08,.002,.0145,.015],[-.140,.0,.015,.016],[-.158,-.012,.017,.012],[-.162,-.034,.012,.007]],[sock.lerp(rust,.2),sock])
 		"boar_body":
 			f.finish=PELT
 			smooth_tube(f,[[.58,.60,.015,.015],[.55,.60,.085,.105],[.43,.58,.145,.175],[.22,.55,.165,.200],[-.03,.56,.175,.228],[-.24,.60,.182,.262],[-.39,.61,.160,.232],[-.51,.585,.122,.176],[-.57,.565,.085,.120],[-.58,.56,.02,.02]],bristle,bristle.darkened(.25))
 			# Bristles along the back.
-			for i in 15:
-				var z:=lerpf(-.52,.30,i/14.)
-				var top:=.60+.255*(1.-pow((z+.24)/.62,2.)*.42)-.02
-				f.sweep([Vector3(0,top-.03,z),Vector3(0,top+.025,z+.035),Vector3(0,top+.055,z+.085)],[Vector2(.020,.045),Vector2(.012,.035),Vector2(.002,.006)],bristle.darkened(.35),2.,8)
+			for i in 34:
+				var z:=lerpf(-.47,.30,i/33.)
+				var top:=.60+.262*(1.-pow((z+.24)/.74,2.)*.62)
+				var tall:=.012+.036*exp(-pow((z+.26)/.30,2.))
+				f.sweep([Vector3(0,top-.05,z-.02),Vector3(.008*sin(i*2.4),top+tall*.4,z+.02),Vector3(.02*sin(i*2.4),top+tall,z+.075)],[Vector2(.026,.040),Vector2(.016,.026),Vector2(.002,.003)],bristle.darkened(.30+.12*(i%2)),2.,6)
 		"boar_head":
 			f.finish=PELT
 			smooth_tube(f,[[.09,.01,.10,.14],[.0,.0,.122,.150],[-.12,-.035,.098,.112],[-.24,-.080,.062,.072],[-.36,-.118,.044,.049],[-.41,-.130,.044,.044]],bristle.darkened(.08),bristle.darkened(.2))
 			for s in [-1.,1.]:
-				f.sweep([Vector3(s*.075,.095,.0),Vector3(s*.105,.150,.012),Vector3(s*.112,.205,.030)],[Vector2(.034,.012),Vector2(.032,.010),Vector2(.004,.003)],bristle.darkened(.3),2.,10)
+				f.sweep([Vector3(s*.070,.095,-.085),Vector3(s*.112,.165,-.080),Vector3(s*.130,.235,-.055)],[Vector2(.036,.014),Vector2(.036,.011),Vector2(.004,.003)],bristle.darkened(.3),2.,10)
 				f.finish=BARE
 				f.sweep([Vector3(s*.040,-.140,-.315),Vector3(s*.060,-.125,-.325),Vector3(s*.064,-.090,-.318)],[Vector2(.0085,.0085),Vector2(.007,.007),Vector2(.0015,.0015)],Color("e6dcc2"),2.,8)
 				f.finish=PELT
-			eyes(f,Vector3(.076,.010,-.160),.020)
+			eyes(f,Vector3(.078,.018,-.165),.026)
 			f.add("round",Vector3(0,-.130,-.414),Vector3(.086,.086,.022),Color("4d3a35"))
 			for s in [-1.,1.]:f.add("ball",Vector3(s*.017,-.128,-.425),Vector3(.014,.020,.008),Color("120c0b"))
 		"boar_tail":
@@ -245,11 +266,11 @@ static func shape(f:F,key:String)->void:
 			f.sweep([Vector3(0,0,-.02),Vector3(0,-.07,.035),Vector3(0,-.19,.045),Vector3(0,-.25,.050)],[Vector2(.014,.014),Vector2(.010,.010),Vector2(.009,.009),Vector2(.016,.012)],bristle.darkened(.3),2.,8)
 		"boar_fu","boar_hu":
 			f.finish=PELT
-			if key=="boar_fu":limb(f,[[.10,.0,.080,.120],[-.06,.0,.062,.075],[-.225,.0,.037,.042]],[bristle.darkened(.1),bristle.darkened(.3)])
-			else:limb(f,[[.10,.0,.085,.150],[-.06,-.015,.068,.095],[-.215,.010,.036,.044]],[bristle.darkened(.05),bristle.darkened(.3)])
+			if key=="boar_fu":limb(f,[[.10,.0,.080,.120],[-.06,.0,.062,.075],[-.225,.0,.037,.042]],[bristle,bristle,bristle.darkened(.35)])
+			else:limb(f,[[.10,.0,.085,.150],[-.06,-.015,.068,.095],[-.215,.010,.036,.044]],[bristle,bristle,bristle.darkened(.35)])
 		"boar_fl","boar_hl":
 			f.finish=PELT
-			limb(f,[[.015,.0,.036,.040],[-.10,.004,.026,.029],[-.170,.0,.028,.031]],[bristle.darkened(.45)])
+			limb(f,[[.015,.0,.036,.040],[-.10,.004,.026,.029],[-.170,.0,.028,.031]],[bristle.darkened(.35),bristle.darkened(.55)])
 			f.finish=BARE
 			limb(f,[[-.165,.0,.029,.031],[-.200,-.012,.031,.036],[-.218,-.016,.033,.042]],[Color("191512")])
 		"badger_body":
@@ -269,12 +290,12 @@ static func shape(f:F,key:String)->void:
 			f.sweep([Vector3(0,.0,-.02),Vector3(0,-.020,.06),Vector3(0,-.045,.13)],[Vector2(.030,.026),Vector2(.034,.026),Vector2(.006,.005)],grey.lightened(.15),2.,10)
 		"badger_fu","badger_hu":
 			f.finish=PELT
-			limb(f,[[.03,.0,.050,.062],[-.04,.0,.042,.046],[-.082,.0,.034,.036]],[Color("1f1b19")])
+			limb(f,[[.03,.0,.050,.062],[-.04,.0,.042,.046],[-.082,.0,.034,.036]],[grey.darkened(.35),Color("1f1b19"),Color("1f1b19")])
 		"badger_fl","badger_hl":
 			f.finish=PELT
 			limb(f,[[.01,.0,.034,.036],[-.050,.0,.029,.030],[-.073,-.018,.031,.018],[-.078,-.055,.022,.010]],[Color("191614")])
 		"squirrel_body":
-			smooth_tube(f,[[.105,.066,.004,.004],[.095,.066,.024,.028],[.060,.068,.036,.040],[.010,.072,.034,.038],[-.040,.078,.028,.032],[-.075,.086,.022,.026],[-.090,.092,.006,.008]],red,Color("ded3c1"))
+			smooth_tube(f,[[.105,.060,.004,.004],[.095,.062,.024,.028],[.060,.070,.037,.044],[.010,.084,.034,.042],[-.040,.084,.028,.034],[-.075,.089,.022,.026],[-.090,.094,.006,.008]],red,Color("ded3c1"))
 		"squirrel_head":
 			smooth_tube(f,[[.022,.000,.008,.010],[.010,.004,.022,.024],[-.014,.004,.026,.026],[-.036,-.004,.017,.017],[-.052,-.009,.007,.007],[-.056,-.009,.002,.002]],red.lightened(.05),Color("ded3c1"))
 			for s in [-1.,1.]:f.sweep([Vector3(s*.013,.022,.004),Vector3(s*.017,.040,.008),Vector3(s*.018,.062,.012)],[Vector2(.008,.004),Vector2(.006,.003),Vector2(.001,.001)],red.darkened(.25),2.,8)
@@ -539,12 +560,12 @@ func strut(dt:float,b)->void:
 	bob=Transform3D(roll(lean_body),Vector3(0,-drop+(.008*sin(age*1.9+b.id) if swims else 0.),0))
 	gait+=dt*b.pace*(9. if b.pace<1.5 else 6.)
 	var swing:=sin(gait)*clampf(b.pace*.9,0.,.75)
-	parts.leg0.turn=roll(1.25 if flying else swing);parts.leg1.turn=roll(1.25 if flying else -swing)
+	parts.leg0.turn=roll(-1.3 if flying else swing);parts.leg1.turn=roll(-1.3 if flying else -swing)
 	var nod:=.018*sin(gait*2.)*clampf(b.pace,0.,1.)*float(!swims)
 	stretch=lerpf(stretch,float(flying),1.-exp(-dt*9.))
 	var long_neck:=float(kind==Herd.DUCK)
-	head.at=Vector3(0,.262-.022*dip-.035*stretch*long_neck,-.142-.010*dip+nod-(.02+.03*long_neck)*stretch)
-	head.turn=Basis(Vector3.UP,.5*sin(age*1.3)*(1.-feed)*(1.-stretch))*roll(-1.15*dip-(1.25 if kind==Herd.DUCK else .7 if kind!=Herd.OWL else .15)*stretch)
+	head.at=Vector3(0,.262-.022*dip-.050*stretch*long_neck,-.142-.010*dip+nod-(.02+.035*long_neck)*stretch)
+	head.turn=Basis(Vector3.UP,.5*sin(age*1.3)*(1.-feed)*(1.-stretch))*roll(-1.15*dip-(.42 if kind==Herd.DUCK else .3 if kind!=Herd.OWL else .1)*stretch)
 	var wide:float=FEATHERS[kind][2]
 	var rate:=58. if elapsed<1.8 else 34.
 	var beat:=.95 if elapsed<1.8 else .30
@@ -559,5 +580,5 @@ func strut(dt:float,b)->void:
 		# Folded wings point back along the flank. Spread wings beat.
 		var goal:=Basis(Vector3.BACK,s*flap) if flying else Basis(Vector3.BACK,-s*1.22)*Basis(Vector3.UP,-s*1.32)
 		wing_part.turn=Basis(wing_part.turn.get_rotation_quaternion().slerp(goal.get_rotation_quaternion(),1.-exp(-dt*(60. if flying else 10.))))
-		wing_part.size=Vector3(lerpf(1.,wide,stretch),1.,lerpf(1.,minf(wide,1.3),stretch))
+		wing_part.size=Vector3(lerpf(1.,wide,stretch),1.,lerpf(.45,minf(wide,1.3),stretch))
 var stretch:=0.

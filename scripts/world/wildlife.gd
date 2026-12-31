@@ -18,10 +18,12 @@ var age:=0.
 var elapsed:=0.
 var owed:=0.
 var shown:=-1
+var model:Node3D
+var lying:=0.
 
 func place(valley,b)->void:
 	land=valley;age=b.id*1.82;hue=b.id%3
-	var model=BUCK.instantiate()
+	model=BUCK.instantiate()
 	add_child(model)
 	scale=Vector3.ONE*(1.02 if !b.leader else [.93,.72][b.id%2])
 	motion=model.find_children("*","AnimationPlayer")[0]
@@ -91,6 +93,21 @@ func accent(bone:String,rotation_delta:Vector3)->void:
 	offsets[idx]=q
 	rig.set_bone_pose_rotation(idx,q*Quaternion.from_euler(rotation_delta))
 
+# Turn a leg bone about the line across the body, wherever its own axes point.
+func fold(bone:String,by:float)->void:
+	var idx:=rig.find_bone(bone)
+	if idx<0:return
+	var up:=rig.get_bone_global_pose(rig.get_bone_parent(idx)).basis
+	if !offsets.has(idx):offsets[idx]=rig.get_bone_pose_rotation(idx)
+	rig.set_bone_pose_rotation(idx,(up.inverse()*Basis(Vector3.RIGHT,by)*rig.get_bone_global_pose(idx).basis).get_rotation_quaternion())
+
+# Down in the grass with the legs tucked under.
+func recline(amount:float)->void:
+	model.position.y=-.40*amount
+	if amount<.01:return
+	for s in ["_L","_R"]:
+		for joint in [["forearm",-1.35],["front_cannon",2.75],["thigh",-.75],["shin",1.45],["hind_cannon",-1.75]]:fold(joint[0]+s,joint[1]*amount)
+
 func tick(dt:float,b,eye:Vector3,wet:int,lens:=0.,ahead:=true)->void:
 	soak(wet)
 	var ease_in:=1.-exp(-dt*28.)
@@ -114,6 +131,8 @@ func tick(dt:float,b,eye:Vector3,wet:int,lens:=0.,ahead:=true)->void:
 	for key in offsets:rig.set_bone_pose_rotation(key,offsets[key])
 	offsets.clear()
 	motion.advance(step)
+	lying=move_toward(lying,float(shown==Herd.REST),step*(.7 if shown<=Herd.WALK or shown==Herd.REST else 3.))
+	recline(smoothstep(0.,1.,lying))
 	if away>60.:return
 	var tension:=smoothstep(0.,.2,elapsed) if shown==Herd.ALERT else 0.
 	accent("ear_L",Vector3(.09*sin(age*2.),.43*pow(maxf(0.,sin(age*3.3)),20)+tension*.4,0.))
