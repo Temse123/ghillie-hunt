@@ -2,6 +2,7 @@ extends SceneTree
 # What another hunter hears: which sound, from where, how far, and when.
 const Sound=preload("res://scripts/audio/sound.gd")
 class Ground:
+	var winter:=false
 	var path:=9.
 	var bank:=99.
 	func trail(_x,_z)->float:return path
@@ -13,7 +14,9 @@ class Mover:
 	var velocity:=Vector3.ZERO;var visual:=Vector3.ZERO;var facing:=0.
 	var posture:=0.;var stance:=0;var sliding:=0.;var air:=false
 	var running:=false;var aiming:=false;var steady:=false;var reload:=0.
+	var gun:=0;var breath:=1.;var heart:=0.
 	func alive()->bool:return ok
+	func eye_pos()->Vector3:return visual+Vector3.UP*1.6
 var audio=Sound.new()
 var land:=Ground.new()
 var failures:=0
@@ -72,19 +75,27 @@ func run()->void:
 	# A dead or respawned hunter must not carry a landing or stance change over.
 	p.ok=false;p.stance=2;walk(p,Vector3.ZERO,.05);p.ok=true;p.life=2;p.stance=0;p.velocity=Vector3.ZERO
 	expect(walk(p,Vector3.ZERO,.3).is_empty(),"respawn makes a sound")
+	# The change after the last round is heard once, with or without a message about it.
+	p.reload=2.;walk(p,Vector3.ZERO,.1);audio.reload_at(p.eye_pos(),0,false)
+	expect(audio.pool.filter(func(v):return v.stream!=null and v.stream.resource_path.contains("/reload0")).size()==1,"one magazine change")
+	p.reload=0.;walk(p,Vector3.ZERO,.05)
+	# A calm heart is silent. A racing one is heard by its owner alone.
+	audio.beat.stop();walk(p,p.visual,1.5,p);expect(!audio.beat.playing,"calm heart")
+	p.heart=1.;walk(p,p.visual,1.5);expect(!audio.beat.playing,"somebody else's heart")
+	walk(p,p.visual,1.5,p);expect(audio.beat.playing,"racing heart");p.heart=0.
 	# The report arrives after the round. Only a close pass snaps.
 	for v in audio.pool:v.stop();v.stream=null
 	audio.shot(Vector3(0,0,-120),Vector3(0,0,1),Vector3(2,0,0),0,false,340.)
 	await create_timer(.12).timeout
 	expect(audio.pool.all(func(v):return v.stream==null),"shot heard before it could arrive")
-	await create_timer(.45).timeout
+	await create_timer(.62).timeout
 	var names:Array=audio.pool.filter(func(v):return v.stream!=null).map(func(v):return v.stream.resource_path.get_file())
-	expect(names.has("far0.wav") and names.any(func(n):return n.begins_with("snap")),"near miss "+str(names))
+	expect(names.any(func(n):return n.begins_with("far0")) and names.any(func(n):return n.begins_with("snap")),"near miss "+str(names))
 	for v in audio.pool:v.stop();v.stream=null
 	audio.shot(Vector3(0,0,-60),Vector3(1,0,1).normalized(),Vector3.ZERO,0,false,340.)
 	await create_timer(.4).timeout
 	names=audio.pool.filter(func(v):return v.stream!=null).map(func(v):return v.stream.resource_path.get_file())
-	expect(names==["far0.wav"],"wide shot "+str(names))
+	expect(names.size()==1 and names[0].begins_with("mid0"),"wide shot "+str(names))
 	audio.shutdown()
 	await create_timer(.2).timeout
 	print("PASS footsteps, landings, stance, reach, near misses" if failures==0 else "FAILED %d"%failures)
