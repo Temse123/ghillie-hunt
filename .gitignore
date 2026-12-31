@@ -1,4 +1,3 @@
 .godot/
-builds/windows/
-builds/server/
+builds/
 *.log
