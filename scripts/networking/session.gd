@@ -101,7 +101,7 @@ func local_ip()->String:
 func host(name_in:String,code:String,config:Dictionary,gear:Array,server:bool=false,local:bool=false)->int:
 	dedicated=server
 	loopback=local
-	rules=config.duplicate(true)
+	rules=R.complete(config)
 	is_host=true;passcode=code;username=name_in;kit=gear
 	net=ENetMultiplayerPeer.new()
 	if local:net.set_bind_ip("127.0.0.1")
@@ -322,7 +322,7 @@ func begin_match()->void:
 func set_rules(config:Dictionary)->void:
 	if !is_host or !(stage=="lobby" or warm):return
 	var old:=rules
-	rules=config.duplicate(true)
+	rules=R.complete(config)
 	stop_count()
 	for id in people:
 		people[id].ready=id==1 and !rules.warmup
@@ -410,6 +410,7 @@ func check_loaded()->void:
 func start_round()->void:
 	flight.rounds.clear();stones.flying.clear()
 	for id in people:players[id].out=!people[id].loaded
+	match_state.tell=tell_one
 	match_state.start()
 	for id in people:
 		if people[id].loaded:people[id].team=players[id].team
@@ -503,6 +504,7 @@ func change(id:int,gear:Array)->void:
 		p.magazine=p.full(rules) if warm else mini(p.magazine,p.full(rules))
 
 func broadcast(kind:String,args:Array)->void:
+	if match_state:match_state.witness(kind,args)
 	if !dedicated:effect.emit(kind,args)
 	for id in people:
 		if id!=1 and people[id].loaded:message.rpc_id(id,kind,args)
@@ -605,6 +607,7 @@ func impact(projectile:Dictionary,d:Dictionary)->void:
 	var victim:int=0
 	if target is H and match_state.phase in ["live","practice"]:
 		var hp:int=target.hp
+		match_state.round_id=projectile.id
 		match_state.hurt(target,projectile.pid,projectile.vel.normalized()*3.8)
 		if hp>target.hp:victim=target.pid
 	if warm and target.has_meta("plate"):broadcast("plate",[target.get_meta("plate"),d.position,projectile.pid,projectile.vel.normalized()])
@@ -680,3 +683,13 @@ func herd(data:PackedByteArray)->void:
 
 func _physics_process(_dt:float)->void:
 	simulate()
+
+# News that is meant for one player alone.
+func tell_one(id:int,kind:String,args:Array)->void:
+	if !people.has(id):return
+	if id==1:
+		if !dedicated:effect.emit(kind,args)
+	elif people[id].loaded:tell_private.rpc_id(id,kind,args)
+# On the same channel as entering the field, so it never arrives ahead of the match.
+@rpc("authority","call_remote","reliable")
+func tell_private(kind:String,args:Array)->void:effect.emit(kind,args)

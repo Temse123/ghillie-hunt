@@ -65,7 +65,7 @@ func run()->void:
 	g.session.port=port;g.cfg.values.gun=0;g.cfg.values.view=0
 	g.cfg.values.suit=1 if hosting else 12
 	if hosting:
-		var r:Dictionary=g.R.DEFAULT.merged({"warmup":false},true);r.hour=11;r.wind=0;r.protect=0;r.respawn=3.;r.limit=2
+		var r:Dictionary=g.R.DEFAULT.merged({"warmup":false},true);r.hour=11;r.protect=0;r.respawn=3.;r.limit=2;r.mode=0;r.wind=0
 		assert(g.session.host("Host","",r,g.cfg.kit(),false,true)==OK)
 	else:
 		await create_timer(2.).timeout

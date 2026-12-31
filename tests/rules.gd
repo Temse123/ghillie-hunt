@@ -25,14 +25,14 @@ func run()->void:
 		players[i]=p;root.add_child(p)
 	var a=players[1]
 	var b=players[2]
-	for m in 6:
+	for m in R.MODES.size():
 		r.mode=m;r.limit=1
-		for p in players.values():p.team=0
+		for p in players.values():p.team=0;p.out=false
 		var mode=Mode.new(r,players,note,spawn)
 		mode.start()
 		if m in [1,2,3]:
 			for p in players.values():p.team=1 if p.pid%2 else 2
-		if m==0 or m==2:mode.hurt(b,1,Vector3.ONE)
+		if m in [0,2,6]:mode.hurt(b,1,Vector3.ONE)
 		if m==1:
 			for p in players.values():p.position=Vector3(20,0,0)
 			a.position=Vector3.ZERO;b.position=Vector3.ZERO;mode.tick(.5)
