@@ -20,6 +20,7 @@ func run()->void:
 	g=load("res://scenes/range.tscn").instantiate()
 	root.add_child(g)
 	while g.menu.screen!="home":await process_frame
+	await g.open_field()
 	var v=g.cfg.values
 	g.menu.open_settings()
 	v.fov=71;g.menu.cancel_settings()

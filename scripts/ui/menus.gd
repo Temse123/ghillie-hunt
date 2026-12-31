@@ -276,7 +276,7 @@ func top_bar(active:String,label:String="")->void:
 		badge.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		badge.custom_minimum_size=Vector2(34,34);h.add_child(badge)
 		h.add_child(Control.new())
-		for pair in [["home","Home",home],["loadout","Loadout",open_loadout],["maps","Maps",open_maps],["settings","Settings",open_settings]]:
+		for pair in [["home","Home",home],["loadout","Loadout",open_loadout],["maps","Map",open_maps],["settings","Settings",open_settings]]:
 			var b:=btn(h,pair[1],go.bind(pair[2]) if active!=pair[0] else func():pass)
 			b.add_theme_font_size_override("font_size",21)
 			var on:bool=active==pair[0]
@@ -308,7 +308,7 @@ func home(reason:String="")->void:
 		for i in 41:
 			var tall:=9. if i%10==0 else 6. if i%5==0 else 3.
 			mils.draw_rect(Rect2(3+i*16.5,13-tall,2,tall*2.),ACCENT if i==20 else Color(1,1,1,.6)))
-	space(name_box,12)
+	space(name_box,30)
 	text(name_box,"Find them before they find you.",22,Color("d5dad5"))
 	var side:=region(-452,-92)
 	var list:=stack(side,380,2)
@@ -482,7 +482,7 @@ func open_maps(from:String="home")->void:
 	maps()
 func maps()->void:
 	panel("maps")
-	top_bar("maps","" if maps_from=="home" else "Maps")
+	top_bar("maps","" if maps_from=="home" else "Map")
 	var cols:=body(32)
 	var list:=scroll(cols,206,0,8)
 	for i in R.SEASONS.size():card(list,i)
@@ -962,7 +962,7 @@ func sync_stage()->void:
 			else:resume()
 const TIPS=["Every step can be heard. Crouch to be quiet, crawl to be silent.","A snap past your ear means the shot was meant for you. Get down before you look.","Startled birds give away whoever startled them.","Working the bolt is loud up close. Cycle it from cover.","Shoot, then move. The report points straight at you.","Match your suit to the ground you will lie on.","Hold your breath before a long shot, not during it."]
 func loading()->void:
-	panel("loading")
+	panel("loading",false)
 	backdrop([[0.,.35],[.5,.1],[1.,.92]],Vector2.DOWN)
 	var s=game.session
 	var c:=stack(region(-216,-60),0,2)

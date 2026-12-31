@@ -56,6 +56,7 @@ func run()->void:
 	check(R.MAPS=={3:"Map#4"} and R.complete({"map":0}).map==3,"one map, and old rules lead to it")
 	check(["HOST MATCH","JOIN MATCH","LOADOUT","MAP","SETTINGS","QUIT"].all(func(t):return words().has(t)),"main menu")
 	var began:=Time.get_ticks_usec()
+	for i in 3:await process_frame
 	check(g.field==null and root.disable_3d,"no map behind the menu")
 	press("MAP")
 	print("Maps opened in ",(Time.get_ticks_usec()-began)/1000," ms")
@@ -88,10 +89,10 @@ func run()->void:
 	check(m.screen=="host" and m.rules.season==1 and m.rules.minutes==23,"Use this map keeps the other rules")
 	# The other tabs still show the bar after the Maps tab.
 	m.home();press("MAP");press("LOADOUT")
-	check(m.screen=="loadout" and words().has("MAPS"),"Loadout after Maps")
-	press("MAPS");press("SETTINGS")
-	check(m.screen=="settings" and words().has("MAPS"),"Settings after Maps")
-	press("MAPS");m.escape()
+	check(m.screen=="loadout" and words().has("MAP"),"Loadout after Maps")
+	press("MAP");press("SETTINGS")
+	check(m.screen=="settings" and words().has("MAP"),"Settings after Maps")
+	press("MAP");m.escape()
 	check(m.screen=="home","home again")
 	# An open room stays as it is until Apply.
 	m.code=""
