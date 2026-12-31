@@ -5,6 +5,9 @@ const F=preload("res://scripts/world/forge.gd")
 var fauna
 var members:Array=[]
 var time:=0.
+var frame:=0
+# How far along each flock was when it was last posed.
+var was:=PackedFloat32Array()
 
 static func bird()->Mesh:
 	var f:=draw(false)
@@ -38,8 +41,9 @@ func gather(owner_fauna)->void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=55
 	for f in fauna.flocks:
-		for j in 3+f.id%3:
-			members.append([f,j,Vector3(rng.randfn(),rng.randfn()*.5,rng.randfn()),rng.randf(),rng.randf_range(1.15,1.45)])
+		for j in f.size:
+			members.append([f,j,Vector3(rng.randfn(),rng.randfn()*.5,rng.randfn()),rng.randf(),rng.randf_range(1.15,1.45),Transform3D.IDENTITY,Color()])
+		was.append(-1.)
 	multimesh=MultiMesh.new()
 	multimesh.transform_format=MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data=true
@@ -70,37 +74,50 @@ func roost(perch:int,m:Array)->Transform3D:
 func spot(s:float,n:float)->Vector2:
 	return Vector2.from_angle(s+sin(n*1.7+s)*.6)*(1.5+.45*sin(n*2.3+s))
 
-func tick(dt:float,eye:Vector3)->void:
-	time+=dt
-	var gone:=Transform3D(Basis.from_scale(Vector3.ONE*.0001),Vector3(0,-90,0))
-	for i in members.size():
-		var m:Array=members[i]
-		var f=m[0]
+func tick(dt:float,eye:Vector3,ahead:=Vector3.ZERO,edge:=-1.)->void:
+	time+=dt;frame+=1
+	var n:=0
+	var first:=0
+	for f in fauna.flocks:
 		var from:Vector3=fauna.perches[f.at]
 		var to:Vector3=fauna.perches[f.to]
-		if minf(from.distance_squared_to(eye),to.distance_squared_to(eye))>(8100. if f.t>=1. else 32400.):
-			multimesh.set_instance_transform(i,gone);continue
-		var xf:Transform3D
-		var spread:=0.
-		# Members leave and land a moment apart.
-		var u:=clampf(f.t*1.12-m[3]*.12,0.,1.)
-		if u<=0.:xf=roost(f.at,m)
-		elif u>=1.:xf=roost(f.to,m)
-		else:
-			var here:=path(from,to,u,m)
-			var next:=path(from,to,minf(1.,u+.012),m)
-			if u>.985:next=here+(to-from).normalized()*.1
-			spread=1.
-			xf=Transform3D(Basis.looking_at((next-here).normalized()+Vector3(.0001,0,0)),here)
-		xf.basis=xf.basis.scaled_local(Vector3.ONE*m[4])
-		multimesh.set_instance_transform(i,xf)
-		multimesh.set_instance_custom_data(i,Color(spread,m[3],fmod(f.id*.37,1.),0.))
+		var start:=first
+		first+=f.size
+		var rests:bool=f.t>=1.
+		var gap:=minf(from.distance_squared_to(eye),to.distance_squared_to(eye))
+		if gap>(8100. if rests else 67600.):continue
+		if rests and gap>100. and (to-eye).normalized().dot(ahead)<edge:continue
+		# Birds sitting farther off hop at half the frame rate.
+		var again:bool=!rests or gap<600. or (frame+f.id)%2==0 or f.t!=was[f.id]
+		was[f.id]=f.t
+		for i in range(start,start+f.size):
+			var m:Array=members[i]
+			if again:
+				var spread:=0.
+				# Members leave and land a moment apart.
+				var u:=clampf(f.t*1.12-m[3]*.12,0.,1.)
+				var xf:Transform3D
+				if u<=0.:xf=roost(f.at,m)
+				elif u>=1.:xf=roost(f.to,m)
+				else:
+					var here:=path(from,to,u,m)
+					var next:=path(from,to,minf(1.,u+.012),m)
+					if u>.985:next=here+(to-from).normalized()*.1
+					spread=1.
+					xf=Transform3D(Basis.looking_at((next-here).normalized()+Vector3(.0001,0,0)),here)
+				xf.basis=xf.basis.scaled_local(Vector3.ONE*m[4])
+				m[5]=xf;m[6]=Color(spread,m[3],fmod(f.id*.37,1.),0.)
+			multimesh.set_instance_transform(n,m[5])
+			multimesh.set_instance_custom_data(n,m[6])
+			n+=1
+	multimesh.visible_instance_count=n
+	visible=n>0
 
 func path(from:Vector3,to:Vector3,u:float,m:Array)->Vector3:
 	var a:=roost_start(from,m)
 	var b:=roost_start(to,m)
 	var go:=lerpf(u,smoothstep(0.,1.,u),.4)
-	var crest:=6.+from.distance_to(to)*.05
+	var crest:=7.5+from.distance_to(to)*.05
 	var p:=a.lerp(b,go)
 	p.y+=crest*pow(sin(u*PI),.72)
 	# Bounding flight and a loose, shifting bunch.

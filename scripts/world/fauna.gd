@@ -167,6 +167,7 @@ func populate(valley,visual:bool)->void:
 		f.song=rng.randf_range(2.,40.)
 		flocks.append(f)
 	if visual:
+		pools.prepare()
 		birds=preload("res://scripts/world/songbirds.gd").new()
 		add_child(birds);birds.gather(self)
 	rng.randomize()
@@ -958,7 +959,7 @@ func display(dt:float,wet:int)->void:
 	for r in rings:
 		if r.mid.distance_to(eye)<320.:pools.circle(r,clock,eye,zoom)
 	pools.finish()
-	birds.tick(dt,eye)
+	birds.tick(dt,eye,ahead,edge)
 
 # The two deer closest to the camera, for their contact shadows.
 func shadows(eye:Vector3)->Array[Vector3]:

@@ -47,6 +47,10 @@ class Pools extends Node3D:
 		if detail==2:b.node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(b.node);batches[id]=b
 		return b
+	# Shape everything while the map loads, so nothing stalls a match.
+	func prepare()->void:
+		for key in wanted:
+			for detail in 3:batch(key,detail)
 	func begin()->void:
 		for b in batches.values():b.n=0
 	func finish()->void:
@@ -451,7 +455,7 @@ func tick(dt:float,b,eye:Vector3,_wet:int,away:=0.,ahead:=true)->void:
 	if !ahead or !visible or away>150. or shown==Herd.AWAY or eye.distance_squared_to(target)>FARTHEST*FARTHEST:
 		position=target;rotation.y=b.yaw
 		return
-	if away<45. or Engine.get_process_frames()%2==b.id%2:
+	if away<40. or Engine.get_process_frames()%(2 if away<80. else 3)==b.id%(2 if away<80. else 3):
 		var step:=minf(owed,.1)
 		owed=0.
 		var blend:=1.-exp(-step*(28. if b.near or b.pace<.01 else 14.))
