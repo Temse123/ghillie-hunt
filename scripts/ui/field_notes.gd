@@ -49,6 +49,7 @@ func heard(kind:String,a:Array)->void:
 			elif a[1]>=0:game.sound.ui("mark")
 			if a[1]>=0:sector=a[1];band=a[2];told=0.
 		"paid":paid=3.6
+		"shot_far":game.hud.fallen_far=a[0]
 		"restless":
 			warn=a[0]
 			if warn>0.:game.sound.ui("note")

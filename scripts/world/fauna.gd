@@ -336,9 +336,9 @@ static func loudness(p)->float:
 	var speed:=Vector2(p.velocity.x,p.velocity.z).length()
 	var low:=clampf(p.posture,0.,2.)
 	if speed<.35:return lerpf(.22,.12,low) if low<1. else lerpf(.12,.05,low-1.)
-	if p.sliding>0. or speed>5.3:return 1.
+	if p.sliding>0. or speed>3.9:return 1.
 	if low>1.4:return lerpf(.08,.15,clampf(speed/1.2,0.,1.))
-	return lerpf(.17,.34,clampf(speed/2.4,0.,1.)) if low>.6 else lerpf(.28,.58,clampf(speed/4.7,0.,1.))
+	return lerpf(.17,.34,clampf(speed/1.9,0.,1.)) if low>.6 else lerpf(.28,.58,clampf(speed/3.5,0.,1.))
 
 # Plants beside a low, slow hunter hide most of what is left to see.
 func hidden(p)->bool:

@@ -11,7 +11,7 @@ func test()->void:
 	root.add_child(floor_body)
 	var h=Pawn.instantiate()
 	root.add_child(h)
-	var r:=Rules.DEFAULT.duplicate()
+	var r:=Rules.DEFAULT.duplicate();r.hopping=true
 	h.deploy(Vector3(0,.08,0),r)
 	h.yaw=0
 	var apex:=0.0

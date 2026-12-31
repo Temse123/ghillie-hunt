@@ -43,18 +43,18 @@ func run()->void:
 	root.add_child(audio)
 	await process_frame
 	var p:=Mover.new()
-	p.velocity=Vector3(0,0,-7.05);p.running=true
+	p.velocity=Vector3(0,0,-5.5);p.running=true
 	var far:=walk(p,Vector3(90,0,0),2.)
 	expect(far.is_empty(),"nothing carries 90 m")
 	p.visual=Vector3(0,0,7)
 	var run_steps:=walk(p,Vector3(12,0,0),2.)
-	expect(run_steps.get("leaf",0) in range(6,9) and run_steps.get("brush",0)>=5,"running through grass "+str(run_steps))
-	land.path=.4;p.visual=Vector3(0,0,5);p.running=false;p.velocity.z=-4.72
+	expect(run_steps.get("leaf",0) in range(5,7) and run_steps.get("brush",0)>=5,"running through grass "+str(run_steps))
+	land.path=.4;p.visual=Vector3(0,0,5);p.running=false;p.velocity.z=-3.5
 	var walk_steps:=walk(p,Vector3(12,0,0),2.)
-	expect(walk_steps.get("dirt",0) in range(5,8) and !walk_steps.has("brush"),"walking a path "+str(walk_steps))
+	expect(walk_steps.get("dirt",0) in range(4,6) and !walk_steps.has("brush"),"walking a path "+str(walk_steps))
 	p.visual=Vector3(0,0,30);var out_of_range:=walk(p,Vector3.ZERO,.5)
 	expect(out_of_range.is_empty(),"walking heard at 30 m")
-	p.posture=1.;p.stance=1;p.velocity.z=-2.38;p.visual=Vector3(0,0,8);walk(p,Vector3.ZERO,.02)
+	p.posture=1.;p.stance=1;p.velocity.z=-1.9;p.visual=Vector3(0,0,8);walk(p,Vector3.ZERO,.02)
 	var crouched:=walk(p,Vector3.ZERO,1.)
 	expect(crouched.has("soft") and !crouched.has("dirt"),"crouching "+str(crouched))
 	p.visual=Vector3(0,0,16);expect(walk(p,Vector3.ZERO,.6).is_empty(),"crouch steps heard at 16 m")

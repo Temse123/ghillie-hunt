@@ -32,6 +32,10 @@ func fired(pid:int,from:Vector3,id:int,clock:float)->void:
 
 static func flat(a:Vector3,b:Vector3)->float:return Vector2(a.x-b.x,a.z-b.z).length()
 
+# How far a round had come, to the nearest 5 m.
+func reach_of(id:int,p,q)->int:
+	return maxi(5,roundi(rounds.get(id,{}).get("from",p.position).distance_to(q.position)/5.)*5)
+
 func hit(pid:int)->void:log_of(pid).hits+=1
 
 # Called for every tag, before the match can end on it.

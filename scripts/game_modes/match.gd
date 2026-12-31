@@ -94,6 +94,8 @@ func hurt(q,shooter:int,power:Vector3,storm:bool=false)->void:
 		p.score+=worth
 		if worth>1:whisper(shooter,"paid",[q.pid,worth])
 		if phase=="live":referee.tagged(p,q,round_id,worth>1,elapsed,peers)
+		# Enough to judge the shot by, nothing about where it came from.
+		if rules.mode==STALK:whisper(q.pid,"shot_far",[referee.reach_of(round_id,p,q)])
 		if rules.mode==2:scores[p.team]+=1
 	q.falls+=1
 	drop(q)

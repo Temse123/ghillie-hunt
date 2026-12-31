@@ -1,6 +1,24 @@
-# Ghillie Hunt 1.0
+# Ghillie Hunt 1.0.1 (test build)
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
+
+## Downloads
+
+| Version | What it is |
+|---|---|
+| [**1.0.1 test build**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.1.exe) | The newest step toward 1.1. It may have bugs, and everyone in a match needs the same version. |
+| [**0.9.9**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last regular version. |
+
+A new test build appears here after every few changes.
+
+## Weight and danger   ·   1.0.1 test build
+
+- **Bullet tracers are off** unless the host turns them on.
+- **Slower movement.** Sprinting is 5.5 m/s instead of 7, and only forward. Walking is 3.5, crouching 1.9 and crawling 0.95. A slide only uses up the speed you had.
+- **Real weight.** Hunters push off, brake and turn with force and grip. Mud, snow and water are slippery and slow. Climbing costs speed, and a hard landing takes some of it away.
+- **Stalk: 10 seconds until you are back.** You see about how far away the shot came from, and nothing about where. Other modes keep 3 seconds. The host can change both.
+- **Smoother rivals.** Other hunters move evenly between network updates at any frame rate, and a guest's landing no longer needs correcting.
+- **Everyone needs 1.0.1.** Older versions cannot join a 1.0.1 room, or the other way round. The game says so.
 
 ## The sniper update   ·   1.0
 

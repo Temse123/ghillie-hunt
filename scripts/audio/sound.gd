@@ -531,4 +531,4 @@ static func carry(p)->float:
 	if p.sliding>0.:return 38.
 	if p.posture>1.4:return 4.
 	if p.posture>.6:return 11.
-	return 36. if p.running else 22. if speed>3.4 else 14.
+	return 36. if p.running else 22. if speed>2.6 else 14.

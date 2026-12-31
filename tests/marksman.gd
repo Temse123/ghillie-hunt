@@ -91,7 +91,7 @@ func paths()->void:
 				var line:=Flight.lift(p.aim_dir(),Flight.rise(gun,r,150.))
 				var flight:=Flight.new()
 				var shot:=flight.launch(p,root.world_3d,r,lag,line,gust)
-				var tracers:=Marks.new();tracers.session=Host.new().session;tracers.session.rules=r;root.add_child(tracers)
+				var tracers:=Marks.new();tracers.session=Host.new().session;tracers.session.rules=r.merged({"tracers":true},true);root.add_child(tracers)
 				tracers.set_process(false)
 				tracers.trace([1,gun,p.eye_pos(),line,shot.id,gust])
 				var trail:Dictionary=tracers.tracers[shot.id]
@@ -151,7 +151,7 @@ func body()->void:
 	check(!p.glass and p.aiming,"never both at once")
 	hold_still(p,20,H.GLASS)
 	var a:PackedFloat32Array=p.packet()
-	check(a.size()==38 and a[33]==p.posture and a[34]==1. and is_equal_approx(a[35],p.brace) and is_equal_approx(a[36],p.heart),"the packet ends with glass, brace, heart and optic after posture")
+	check(a.size()==39 and a[33]==p.posture and a[34]==1. and is_equal_approx(a[35],p.brace) and is_equal_approx(a[36],p.heart),"the packet ends with glass, brace, heart and optic after posture")
 	var q=Pawn.instantiate();root.add_child(q);q.reconcile(a,false,R.DEFAULT)
 	check(q.glass and q.heart==a[36] and q.brace==a[35],"and is read back")
 	# A guest that predicts and one that is corrected stay the same.

@@ -371,7 +371,7 @@ func host_menu()->void:
 	# The mode the game is made for comes first.
 	for i in [6,0,1,2,3,4,5]:
 		entry(a,R.MODES[i],func():
-			rules.mode=i;rules.limit=R.LIMITS[i]
+			rules.mode=i;rules.limit=R.LIMITS[i];rules.respawn=R.RESPAWN[i]
 			host_menu(),rules.mode==i,23,38)
 	space(a,4)
 	var tip:=flow(text(a,R.HINT[rules.mode],16,DIM))
@@ -414,7 +414,7 @@ func host_menu()->void:
 	if rules.mode==3:fields.append(["return",5,45,5])
 	if rules.mode==4:fields.append_array([["infected",1,15,1],["infect_speed",.7,1.8,.05],["infect_hp",1,5,1],["infect_gun",["Loadout","Alder","Merlin","Cairn"]]])
 	if rules.mode==5:fields.append_array([["br_team",null],["br_gun",["Loadout","Alder","Merlin","Cairn"]],["shrink",25,100,5]])
-	else:fields.append_array([["respawn",1,12,.5],["protect",0,6,.5]])
+	else:fields.append_array([["respawn",1,30,.5],["protect",0,6,.5]])
 	if rules.mode in [1,2,3,5]:fields.append(["team_size",1,8,1])
 	fields.append_array([["weather",R.weathers(rules)],["hour",0,24,1],["cycle",0,1440,5],["public",null]])
 	caption(b,"Match rules",ACCENT)
@@ -424,7 +424,7 @@ func host_menu()->void:
 	for field in [["restless",0,90,5],["signs",null],["wind",["Off","Light","Full"]],["glint",null]]:option(b,field,rules)
 	space(b,12)
 	caption(b,"Movement and ballistics",ACCENT)
-	for field in [["hopping",null],["stamina",0,30,1],["accel",20,110,5],["brake",15,110,5],["drag",1,14,1],["air",1,24,1],["slide_time",.25,1.25,.05],["slide_drag",.5,2.5,.1],["speed",.6,1.7,.05],["drop",0,3,.1],["mag",0,12,1],["tracers",null],["ragtime",1,24,1],["ragmax",1,16,1],["rate",10,60,5]]:option(b,field,rules)
+	for field in [["hopping",null],["stamina",0,30,1],["accel",8,110,2],["brake",8,110,2],["drag",1,14,1],["air",1,24,1],["slide_time",.25,1.25,.05],["slide_drag",.5,2.5,.1],["speed",.6,1.7,.05],["drop",0,3,.1],["mag",0,12,1],["tracers",null],["ragtime",1,24,1],["ragmax",1,16,1],["rate",10,60,5]]:option(b,field,rules)
 	var line:=actions()
 	if editing:
 		btn(line,"Back",leave_rules)
@@ -535,6 +535,8 @@ const RULE_HELP={
 	"signs":"Trampled grass and crawl trails for about 40 seconds, flattened hides and spent cases. The same for everyone.",
 	"wind":"Wind pushes bullets sideways, more the farther they fly.",
 	"glint":"A scope aimed towards the sun can flash and give its owner away.",
+	"respawn":"How long a tagged hunter waits. Stalk starts at 10 seconds, every other mode at 3.",
+	"tracers":"Draws a line behind every bullet, which shows where it was fired.",
 	"hopping":"Hold jump to keep hopping and gain speed.",
 	"stamina":"How long you can sprint before you have to catch your breath."}
 const HELP={

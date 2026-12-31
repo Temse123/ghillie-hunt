@@ -73,6 +73,14 @@ var correction:Vector3
 var remote_goal:Vector3
 var target_velocity:Vector3
 var remote_age:float=0
+# What is underfoot, how steeply the way ahead climbs (radians, downhill below
+# zero) and how fast the last fall ended. `landed` counts landings.
+var surface:String="grass"
+var slope:float=0
+var landing:float=0
+var landed:int=0
+var replaying:bool=false
+var snap:float=.1
 var history:Array=[]
 var mesh_body:Node3D
 var changing:bool=false
@@ -81,7 +89,38 @@ var capsule:CapsuleShape3D
 var ceiling:=PhysicsShapeQueryParameters3D.new()
 var clearance:=SphereShape3D.new()
 
+# Hold and pace of the ground: grip scales every push and stop, pace the top speed.
+const GROUND={"grass":[1.,1.],"dirt":[1.,1.],"rock":[.95,1.],"wood":[.95,1.],"mud":[.68,.9],"snow":[.66,.88],"water":[.72,.72]}
+# Metres per second: sprint, then walking upright, crouched and flat.
+const RUN=5.5
+const PACE=[3.5,1.9,.95]
+const GRAVITY=19.
+# The push fades as a hunter nears the speed they want, so nobody starts or stops dead.
+const RESPONSE=11.
+static var land
+static var known:={}
+static func enter(world)->void:land=world;known.clear()
+
+# Every machine must agree on the ground, so it depends on nothing but the place.
+func underfoot(r:Dictionary)->String:
+	if !is_instance_valid(land):return "grass"
+	var cell:=Vector2i(floori(position.x*2.),floori(position.z*2.))
+	if !known.has(cell):
+		var x:=(cell.x+.5)*.5
+		var z:=(cell.y+.5)*.5
+		var bank:Vector2=land.shore(x,z)
+		var kind:="dirt" if land.trail(x,z)<1.45 else "grass"
+		var hut:bool=land.near_hut(Vector2(x,z),3.3)
+		if land.winter and !hut and land.sheltered(x,z)<.55:kind="snow"
+		elif bank.x<1.1 or kind=="dirt" and int(r.weather)==2 and !land.winter:kind="mud"
+		known[cell]=[kind,hut,bank]
+	var spot:Array=known[cell]
+	if position.y>land.floor_at(position.x,position.z)+.16:return "wood" if spot[1] else "rock"
+	if spot[2].x<.1 and position.y<spot[2].y-.06:return "water"
+	return spot[0]
+
 func _ready()->void:
+	snap=floor_snap_length
 	hull=$Hull
 	capsule=hull.shape.duplicate()
 	hull.shape=capsule
@@ -128,6 +167,8 @@ func deploy(pos:Vector3,r:Dictionary)->void:
 	visual=pos
 	previous=pos
 	remote_goal=pos
+	target_velocity=Vector3.ZERO;remote_age=0
+	slope=0;landing=0
 	correction=Vector3.ZERO
 	velocity=Vector3.ZERO
 	yaw=atan2(pos.x,pos.z)
@@ -211,10 +252,9 @@ func move(cmd:PackedFloat32Array,r:Dictionary)->void:
 	var speed:=planar.length()
 	sliding=maxf(0,sliding-DT)
 	slide_lock=maxf(0,slide_lock-DT)
-	if !air and (bits&SLIDE) and slide_lock<=0 and speed>5 and !aiming:
+	if !air and (bits&SLIDE) and slide_lock<=0 and running and speed>3.6 and !aiming:
 		sliding=r.slide_time
 		slide_lock=sliding+.48
-		planar=planar.normalized()*9.1
 	var can_jump:bool=jump and (r.hopping or !last_jump)
 	if !air and can_jump:
 		set_stance(0)
@@ -224,11 +264,11 @@ func move(cmd:PackedFloat32Array,r:Dictionary)->void:
 			air=true
 			sliding=0
 			if r.hopping and wish.length_squared()>0:
-				planar=(planar+wish*.6).limit_length(8.9)
+				planar=(planar+wish*.6).limit_length(6.6)
 	last_jump=jump
 	set_stance(1 if sliding>0 else stance if air else int(cmd[6]))
 	shift_body()
-	running=(bits&SPRINT)!=0 and !aiming and !glass and stance==0 and posture<.4 and energy>.025 and wish.length_squared()>.1
+	running=(bits&SPRINT)!=0 and !aiming and !glass and stance==0 and posture<.4 and energy>.025 and cmd[3]>.1
 	if r.stamina>0:
 		energy=clampf(energy+(-DT/r.stamina if running else DT*.18),0,1)
 	heart=clampf(heart+(DT/8. if running else -DT/(16. if speed>.5 else 11.)),0,1)
@@ -239,25 +279,56 @@ func move(cmd:PackedFloat32Array,r:Dictionary)->void:
 	if steady and breath<=0.:breath=-.35
 	var firm:=support() if aiming or glass else 0.
 	brace=move_toward(brace,firm,DT*(3. if firm>brace else 6.))
-	var goal:float=(7.05 if running else between([4.72,2.38,1.16],posture))*(.54 if aiming else .62 if glass else 1.0)*Gear.rifles[gun].weight
+	surface=underfoot(r)
+	var hold:float=GROUND[surface][0]
+	var climb:=sin(slope)
+	var goal:float=(RUN if running else between(PACE,posture))*GROUND[surface][1]*(1.-(.85 if climb>0. else .25)*climb)*(.54 if aiming else .62 if glass else 1.0)*Gear.rifles[gun].weight
 	if team==2 and r.mode==4:goal*=r.infect_speed
 	if sliding>0:
+		# Momentum alone: friction eats it, a slope adds or takes some, and it never
+		# ends up faster than it began.
 		planar=planar.lerp(wish*speed,.026)*exp(-r.slide_drag*DT)
+		planar=planar.move_toward(Vector3.ZERO,maxf(0.,3.*hold+GRAVITY*.35*climb)*DT).limit_length(speed)
+		if planar.length()<1.4:sliding=0.
 	elif air:
 		var gain:=minf(maxf(0,goal-planar.dot(wish)),r.air*DT)
-		planar=(planar+wish*gain).limit_length(9.1)
+		planar=(planar+wish*gain).limit_length(maxf(speed,goal))
 	else:
-		# On the ground, keep the lateral axis aligned through turns. A/D
-		# reversals brake the opposing component before applying normal acceleration.
+		# Momentum turns with the body, so a strafe stays sideways through a turn.
 		if absf(cmd[2])>.01 and r.get("aligned_strafe",false):
 			planar=planar.rotated(Vector3.UP,angle_difference(old_yaw,yaw))
-			var lateral:=planar.dot(axes.x)
-			if lateral*cmd[2]<0.:planar-=axes.x*lateral
-		if wish.length_squared()<.01:planar*=exp(-r.drag*DT)
-		planar=planar.move_toward(wish*goal,(r.accel if wish.length_squared()>.01 else r.brake)*DT)
-	velocity=Vector3(planar.x,velocity.y-19.0*DT,planar.z)
+		# Legs push toward the wanted velocity with no more force than the ground
+		# can hold. Working against the motion is braking and may push harder.
+		var idle:=wish.length_squared()<.01
+		if idle:planar*=exp(-r.drag*hold*DT)
+		var gap:=wish*goal-planar
+		var force:float=r.brake if idle or gap.dot(planar)<0. else maxf(r.accel*.4,r.accel-GRAVITY*.5*maxf(0.,climb))
+		planar+=gap.limit_length(minf(force*hold,RESPONSE*gap.length())*DT)
+		if idle and planar.length_squared()<.0025:planar=Vector3.ZERO
+	velocity=Vector3(planar.x,velocity.y-GRAVITY*DT,planar.z)
+	var fall:=-velocity.y
+	var aloft:=air
+	# The engine remembers the floor of its last step, which is the wrong one after
+	# a replay. `air` travels with every packet, so it decides about the snap.
+	floor_snap_length=0.
 	move_and_slide()
+	if !aloft and !is_on_floor() and velocity.y<=0.:
+		floor_snap_length=snap
+		apply_floor_snap()
 	air=!is_on_floor()
+	landing=0
+	if !air:
+		var way:=Vector3(velocity.x,0,velocity.z)
+		if way.length_squared()>.04:
+			var n:=get_floor_normal()
+			slope=lerpf(slope,atan2(-n.dot(way.normalized()),maxf(.2,n.y)),.3)
+		else:slope=move_toward(slope,0.,DT)
+		if aloft and fall>2.5:
+			# Knees take the fall and some of the speed with it.
+			landing=fall
+			if !replaying:landed+=1
+			var kept:=1.-clampf((fall-4.)*.055,0.,.45)
+			velocity.x*=kept;velocity.z*=kept
 	var p2:=Limits.within(r,Vector2(position.x,position.z))
 	position.x=p2.x
 	position.z=p2.y
@@ -270,13 +341,15 @@ func predict(cmd:PackedFloat32Array,r:Dictionary)->void:
 	move(cmd,r)
 
 func packet()->PackedFloat32Array:
-	return PackedFloat32Array([life,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture,int(glass),brace,heart,optic])
+	return PackedFloat32Array([life,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture,int(glass),brace,heart,optic,slope])
 
 func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 	var fresh:=life!=int(a[0])
 	var old:=position
 	var prev_aim:=Vector2(yaw,pitch)
 	var was_alive:=alive()
+	var was_air:=air
+	var fell:=-velocity.y
 	life=int(a[0])
 	command=int(a[1])
 	position=Vector3(a[2],a[3],a[4])
@@ -290,7 +363,11 @@ func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 	score=int(a[25]);falls=int(a[26]);team=int(a[27]);out=bool(a[28]);danger=a[29]
 	gun=int(a[30]);suit=int(a[31]);wrap=int(a[32])
 	glass=bool(a[34]);brace=a[35];heart=a[36]
-	if !own:optic=int(a[37])
+	slope=a[38]
+	if !own:
+		optic=int(a[37])
+		landing=0
+		if was_air and !air and fell>2.5:landing=fell;landed+=1
 	collision_layer=2 if alive() else 0
 	remote_goal=position;target_velocity=velocity;remote_age=0
 	if fresh or !alive() or !was_alive:
@@ -299,7 +376,9 @@ func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 		visual=position;previous=position;facing=yaw;elevation=pitch
 	elif own:
 		while !buffer.is_empty() and buffer[0][0]<=command:buffer.pop_front()
+		replaying=true
 		for cmd in buffer:move(cmd,r)
+		replaying=false
 		var e:=old-position
 		if e.length()<2:
 			previous-=e
@@ -314,8 +393,14 @@ func render_pose(delta:float,local:bool)->void:
 		visual=previous.lerp(position,Engine.get_physics_interpolation_fraction())+correction
 		facing=yaw;elevation=pitch
 	else:
-		remote_age=minf(.065,remote_age+delta)
+		# Carry on at the last known speed and ease out the error. Nothing here
+		# depends on the frame rate, and a late packet does not show.
+		var step:=clampf(.15-remote_age,0.,delta)
+		remote_age+=delta
+		var drift:=target_velocity*step
+		remote_goal+=drift
+		visual+=drift
+		visual=remote_goal if visual.distance_squared_to(remote_goal)>6. else visual.lerp(remote_goal,1.-exp(-delta*13.))
 		var weight:=1.0-exp(-delta*23.0)
-		visual=visual.lerp(remote_goal+target_velocity*remote_age,weight)
 		facing=lerp_angle(facing,yaw,weight)
 		elevation=lerpf(elevation,pitch,weight)

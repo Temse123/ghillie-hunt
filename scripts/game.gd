@@ -126,7 +126,7 @@ func server(args:PackedStringArray)->void:
 		var value:=arg.get_slice("=",1)
 		match arg.get_slice("=",0):
 			"--port":session.port=clampi(value.to_int(),1024,65535)
-			"--mode":rules.mode=clampi(value.to_int(),0,R.MODES.size()-1);rules.limit=R.LIMITS[rules.mode]
+			"--mode":rules.mode=clampi(value.to_int(),0,R.MODES.size()-1);rules.limit=R.LIMITS[rules.mode];rules.respawn=R.RESPAWN[rules.mode]
 			"--map":rules.map=clampi(value.to_int(),0,R.MAPS.size()-1)
 			"--season":rules.season=clampi(value.to_int(),0,1)
 			"--size":rules.size=clampi(value.to_int(),0,R.SIZES.size()-1)
@@ -550,7 +550,7 @@ func keep_ragdoll(sk)->void:
 func pose_players(dt:float,actor)->void:
 	var mine=session.me()
 	for p in session.players.values():
-		if p!=actor:p.render_pose(dt,p==mine or session.is_host)
+		if p!=actor:p.render_pose(dt,p==mine)
 		if !is_instance_valid(p.mesh_body):
 			p.mesh_body=Body.new()
 			markers.add_child(p.mesh_body)
@@ -602,7 +602,7 @@ func _process(dt:float)->void:
 			# Sample motion once. Use this frame's camera for body visibility,
 			# recoil and shoulder alignment, including on the first frame of ADS.
 			var local:bool=actor==session.me()
-			actor.render_pose(dt,local or session.is_host)
+			actor.render_pose(dt,local)
 			cam.frame(dt,actor,local)
 			pose_players(dt,actor)
 			scoped=cam.scoped

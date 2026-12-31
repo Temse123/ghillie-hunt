@@ -360,7 +360,7 @@ func begin_level(config:Dictionary,practice:bool,number:int)->void:
 	need_world.emit()
 
 func world_ready(world)->void:
-	land=world;loaded=true
+	land=world;loaded=true;H.enter(world)
 	land.fauna.people=players;land.fauna.lead=is_host
 	land.fauna.sky=func()->float:return match_state.day if match_state else 7.5
 	if is_host:
@@ -450,7 +450,7 @@ func results_done()->void:
 # Hand the animals back to this machine when a match ends.
 func free_animals()->void:
 	if is_instance_valid(land) and land.fauna:land.fauna.people={};land.fauna.lead=true
-	land=null
+	land=null;H.enter(null)
 
 func deploy(p)->void:
 	if warm:
@@ -645,6 +645,8 @@ func simulate()->void:
 				step_actor(p,p.queued.pop_front())
 			if Time.get_ticks_msec()-p.last_seen>260:
 				p.move(PackedFloat32Array([p.command,p.life,0,0,p.yaw,p.pitch,p.stance,0]),rules)
+			# The host sees guests between their uneven packets as smoothly as guests do.
+			if p.position!=p.previous or p.velocity.is_zero_approx():p.remote_goal=p.position;p.target_velocity=p.velocity;p.remote_age=0.
 		flight.advance(H.DT,impact)
 		if !stones.flying.is_empty():stones.advance(H.DT,land.get_world_3d().direct_space_state,stone_down)
 	match_state.tick(H.DT)
