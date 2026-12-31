@@ -362,6 +362,7 @@ func begin_level(config:Dictionary,practice:bool,number:int)->void:
 func world_ready(world)->void:
 	land=world;loaded=true
 	land.fauna.people=players;land.fauna.lead=is_host
+	land.fauna.sky=func()->float:return match_state.day if match_state else 7.5
 	if is_host:
 		if warm:
 			# The new collision shapes answer rays after a physics step.
@@ -651,9 +652,10 @@ func simulate()->void:
 		back_lobby();return
 	if multiplayer.get_peers().is_empty():return
 	if ticks%9==0:
-		var animals:PackedByteArray=land.fauna.snapshot()
+		land.fauna.share()
 		for id in people:
-			if id!=1 and people[id].loaded:herd.rpc_id(id,animals)
+			if id==1 or !people[id].loaded:continue
+			for part in land.fauna.parcels(id):herd.rpc_id(id,part)
 	send_accum+=rules.rate
 	if send_accum>=60:
 		send_accum-=60

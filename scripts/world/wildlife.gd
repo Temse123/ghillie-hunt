@@ -18,10 +18,12 @@ var age:=0.
 var elapsed:=0.
 var owed:=0.
 var shown:=-1
+var model:Node3D
+var lying:=0.
 
 func place(valley,b)->void:
 	land=valley;age=b.id*1.82;hue=b.id%3
-	var model=BUCK.instantiate()
+	model=BUCK.instantiate()
 	add_child(model)
 	scale=Vector3.ONE*(1.02 if !b.leader else [.93,.72][b.id%2])
 	motion=model.find_children("*","AnimationPlayer")[0]
@@ -82,7 +84,7 @@ static func soak(wet:int)->void:
 
 func change(state:int,blend:float=.24)->void:
 	shown=state;elapsed=0.
-	motion.play(["idle","graze","walk","idle","trot","trot"][state],blend)
+	motion.play(["idle","graze","walk","idle","trot","trot","idle","graze","walk","idle","idle"][state],blend)
 
 func accent(bone:String,rotation_delta:Vector3)->void:
 	var idx:=rig.find_bone(bone)
@@ -91,7 +93,22 @@ func accent(bone:String,rotation_delta:Vector3)->void:
 	offsets[idx]=q
 	rig.set_bone_pose_rotation(idx,q*Quaternion.from_euler(rotation_delta))
 
-func tick(dt:float,b,eye:Vector3,wet:int)->void:
+# Turn a leg bone about the line across the body, wherever its own axes point.
+func fold(bone:String,by:float)->void:
+	var idx:=rig.find_bone(bone)
+	if idx<0:return
+	var up:=rig.get_bone_global_pose(rig.get_bone_parent(idx)).basis
+	if !offsets.has(idx):offsets[idx]=rig.get_bone_pose_rotation(idx)
+	rig.set_bone_pose_rotation(idx,(up.inverse()*Basis(Vector3.RIGHT,by)*rig.get_bone_global_pose(idx).basis).get_rotation_quaternion())
+
+# Down in the grass with the legs tucked under.
+func recline(amount:float)->void:
+	model.position.y=-.40*amount
+	if amount<.01:return
+	for s in ["_L","_R"]:
+		for joint in [["forearm",-1.35],["front_cannon",2.75],["thigh",-.75],["shin",1.45],["hind_cannon",-1.75]]:fold(joint[0]+s,joint[1]*amount)
+
+func tick(dt:float,b,eye:Vector3,wet:int,lens:=0.,ahead:=true)->void:
 	soak(wet)
 	var ease_in:=1.-exp(-dt*28.)
 	position=b.pos if position.distance_squared_to(b.pos)>16. else position.lerp(b.pos,ease_in)
@@ -103,8 +120,10 @@ func tick(dt:float,b,eye:Vector3,wet:int)->void:
 		furry=near
 		skin.material_override=coats[hue+3] if near else coats[hue]
 	age+=dt;elapsed+=dt;owed+=dt
-	if owed<(0. if away<45. else .05 if away<110. else .13):return
-	var step:=owed;owed=0.
+	# Out of view or past its drawing range, the skeleton can wait.
+	if !ahead or away>262.:return
+	if owed<(0. if lens<45. else .05 if lens<110. else .13):return
+	var step:=minf(owed,.5);owed=0.
 	var dir:=Vector3(sin(b.yaw),0,cos(b.yaw))*.5
 	var pitch:float=-atan2(land.floor_at(b.pos.x+dir.x,b.pos.z+dir.z)-land.floor_at(b.pos.x-dir.x,b.pos.z-dir.z),1.)
 	rotation.x=lerp_angle(rotation.x,pitch,1.-exp(-step*6.))
@@ -112,6 +131,8 @@ func tick(dt:float,b,eye:Vector3,wet:int)->void:
 	for key in offsets:rig.set_bone_pose_rotation(key,offsets[key])
 	offsets.clear()
 	motion.advance(step)
+	lying=move_toward(lying,float(shown==Herd.REST),step*(.7 if shown<=Herd.WALK or shown==Herd.REST else 3.))
+	recline(smoothstep(0.,1.,lying))
 	if away>60.:return
 	var tension:=smoothstep(0.,.2,elapsed) if shown==Herd.ALERT else 0.
 	accent("ear_L",Vector3(.09*sin(age*2.),.43*pow(maxf(0.,sin(age*3.3)),20)+tension*.4,0.))
