@@ -1,81 +1,109 @@
 extends SceneTree
-# Measure the direct signal upstream of reverb with the dummy audio device.
+# The shot in the real mix: which take plays, how loud, from where, and when.
 const Sound=preload("res://scripts/audio/sound.gd")
+const Rifle=preload("res://resources/kit.gd")
 var audio=Sound.new()
 var tap:=AudioEffectCapture.new()
 var failures:=0
 func _initialize()->void:run.call_deferred()
-func sample(gun:int,distance:float,adjusted:bool)->float:
-	var origin:=Vector3.FORWARD*distance
-	var label:String=("report" if distance<48. else "far")+str(gun)
-	# The game randomizes shot pitch. Keep the same seed in both passes.
-	seed(9071)
-	audio.head=0
-	tap.clear_buffer()
-	if adjusted:audio.fire(origin,Vector3.ZERO,gun)
-	else:audio.emit(label,origin,-3.+gun*.6)
-	var source:AudioStreamPlayer3D=audio.pool[audio.head]
-	var trim:float=-6. if adjusted else 0.
-	if !is_equal_approx(source.volume_db,-3.+gun*.6+trim) or source.max_db!=3.+trim:failures+=1
-	if source.stream!=audio.bank[label]:failures+=1
-	await create_timer(.132).timeout
-	var frames:=tap.get_buffer(tap.get_frames_available())
-	# Smooth over half a millisecond first: a one-sample crack lands
-	# differently on each mix, the body of the shot does not.
-	var peak:=0.
-	var level:=0.
-	for pair in frames:
-		level=lerpf(level,pair.x+pair.y,.045)
-		peak=maxf(peak,absf(level)*.5)
-	if adjusted and distance<14.:
-		await create_timer(.234).timeout
-		var bolt:AudioStreamPlayer3D=audio.pool[audio.head]
-		if bolt.stream!=audio.bank["bolt"+str(gun)] or bolt.volume_db!=-10. or bolt.max_db!=-9.:failures+=1
-	if !adjusted and distance<14.:await create_timer(.102).timeout
-	for channel in audio.pool:channel.stop()
-	await create_timer(.18).timeout
-	return linear_to_db(peak)
+func expect(good:bool,what:String)->void:
+	if !good:failures+=1;printerr("FAIL ",what)
+func quiet()->void:
+	for v in audio.pool+audio.echoes+audio.close:v.stop();v.stream=null
+	audio.strokes.clear();audio.loads.clear()
+func title(v)->String:return v.stream.resource_path.get_file().trim_suffix(".wav") if v.stream else ""
+func playing(list:Array)->Array:return list.filter(func(v):return v.stream!=null).map(title)
+func has(list:Array,start:String)->bool:return playing(list).any(func(n):return n.begins_with(start))
+# Peak of each speaker, straight out of the limiter.
+func listen(time:float,cue:Callable)->Vector2:
+	await create_timer(.15).timeout
+	tap.clear_buffer();cue.call()
+	await create_timer(time).timeout
+	var peak:=Vector2.ZERO
+	for f in tap.get_buffer(tap.get_frames_available()):peak=peak.max(f.abs())
+	quiet()
+	return peak
 func run()->void:
 	root.add_child(audio)
-	var listener:=Camera3D.new()
-	root.add_child(listener)
-	listener.current=true
-	var bus:=AudioServer.get_bus_index("Weapons")
-	tap.buffer_length=.55
-	AudioServer.add_bus_effect(bus,tap,0)
+	var ear:=Camera3D.new();root.add_child(ear);ear.current=true
+	tap.buffer_length=2.
+	AudioServer.add_bus_effect(0,tap)
+	var full:={"master":1.,"weapons":1.,"movement":1.,"ambience":1.,"ui":1.,"rifle_set":0}
+	audio.volume(full)
 	await create_timer(.2).timeout
 	for gun in 3:
-		for distance in [1.,56.]:
-			var old:=await sample(gun,distance,false)
-			var new_peak:=await sample(gun,distance,true)
-			print("Rifle ",gun," range ",distance," m before ",old," after ",new_peak," direct peak change ",new_peak-old," dB")
-			if !is_finite(new_peak-old) or absf(new_peak-old+6.)>.5:failures+=1
+		var own:Vector2=await listen(.3,func():audio.fire(Vector3(0,0,-.4),Vector3.ZERO,gun,true))
+		print("Rifle ",gun," own peak at full volume ",own)
+		expect(minf(own.x,own.y)>.5 and maxf(own.x,own.y)<=.95,"own shot level %s"%own)
+	# The level falls with every step back but stays above the air at 300 m.
+	var last:=2.
+	for d in [15.,34.,60.,95.,150.,195.,300.]:
+		var p:Vector2=await listen(.3,func():audio.fire(Vector3(0,0,-d),Vector3.ZERO,0))
+		var top:=maxf(p.x,p.y)
+		print("Another rifle at ",d," m peak ",snappedf(top,.001))
+		expect(top<last*1.18 and top>.03,"level at %d m %s"%[d,p]);last=top
+	for side in [-1.,1.]:
+		var p:Vector2=await listen(.3,func():audio.fire(Vector3(140.*side,0,-40),Vector3.ZERO,0))
+		var far_side:=p.x if side>0. else p.y;var near_side:=p.y if side>0. else p.x
+		print("From the ",("right" if side>0. else "left")," left/right ",p)
+		expect(near_side>far_side*2.5,"direction %s"%p)
+	# Takes: never the same one twice running, and the right one for the distance.
+	var before:=""
+	var seen:={}
+	for i in 24:
+		audio.fire(Vector3.ZERO,Vector3.ZERO,1,true)
+		var now:String=playing(audio.close).filter(func(n):return n.begins_with("report1"))[0]
+		expect(now!=before,"the same shot twice");before=now;seen[now]=true;quiet()
+	expect(seen.size()==3,"three takes")
+	for pair in [[20.,"report2"],[70.,"mid2"],[150.,"far2"],[260.,"dist2"]]:
+		audio.fire(Vector3.FORWARD*pair[0],Vector3.ZERO,2)
+		expect(has(audio.pool,pair[1]) and has(audio.echoes,"tail_"),"take at %d m"%pair[0]);quiet()
+	# The bolt follows the hands, and a magazine change with the bolt back does not close it twice.
+	for gun in 3:
+		var cycle:float=Rifle.rifles[gun].cycle
+		var clip:float=audio.bank["bolt%d"%gun].get_length()
+		expect(absf(audio.CYCLE_MADE[gun]-cycle)<.001 and absf(audio.RELOAD_MADE[gun]-Rifle.rifles[gun].reload_time)<.001,"clips made for these times")
+		expect(clip>cycle*.62 and clip<cycle*.62+.3,"bolt length %f"%clip)
+		audio.fire(Vector3.ZERO,Vector3.ZERO,gun,true)
+		await create_timer(cycle*.18+.06).timeout
+		expect(has(audio.close,"bolt%d"%gun),"bolt heard");quiet()
+	audio.fire(Vector3.ZERO,Vector3.ZERO,2,true)
+	await create_timer(.35).timeout
+	audio.reload_at(Vector3.ZERO,2,true);audio.reload_at(Vector3.ZERO,2,true)
+	expect(playing(audio.close).filter(func(n):return n.begins_with("re") and !n.begins_with("report"))==["reopen2"],"open breech "+str(playing(audio.close)))
+	await create_timer(.45).timeout
+	expect(!audio.strokes[-1].voice.playing,"the bolt waits for the magazine")
+	quiet()
 	for i in 5:
 		audio.rifle_set=i+1
 		for gun in 3:
-			assert(audio.style(gun,true)==i and audio.style(gun,false)==gun)
+			expect(audio.style(gun,true)==i and audio.style(gun,false)==gun,"set")
 			for key in ["report","reload","bolt"]:
 				audio.preview(key,gun)
-				assert(audio.audition.stream==audio.bank[key+str(i)])
-				assert(audio.audition.stream.get_length()>.6)
+				expect(audio.audition.stream==audio.bank[key+str(i)],"preview")
 				audio.audition.stop()
-			audio.reload_at(Vector3.FORWARD,gun,true)
-			var source:AudioStreamPlayer3D=audio.pool[audio.head]
-			assert(source.stream==audio.bank["reload"+str(i)] and source.max_db==-9.)
-			source.stop()
-		audio.fire(Vector3.FORWARD*52.,Vector3.ZERO,2,true)
-		assert(audio.pool[audio.head].stream==audio.bank["far"+str(i)])
-		audio.pool[audio.head].stop()
-		audio.fire(Vector3.FORWARD*16.,Vector3.ZERO,0,true)
-		assert(audio.pool[audio.head].stream==audio.bank["report"+str(i)])
-		audio.pool[audio.head].stop()
+			quiet();audio.reload_at(Vector3.ZERO,gun,true)
+			expect(has(audio.close,"reload%d"%i),"own set")
+		quiet();audio.fire(Vector3.FORWARD*52.,Vector3.ZERO,2,true)
+		expect(has(audio.close,"report%d"%i),"own shot");quiet()
 	audio.rifle_set=0
-	print("All five sets and their near, distant, bolt and reload streams routed correctly.")
-	# Recycling a heavily attenuated report voice must not affect other effects.
-	audio.head=audio.pool.size()-1
-	audio.emit("ground0",Vector3.ZERO,-16)
-	if audio.pool[0].volume_db!=-16. or audio.pool[0].max_db!=3.:failures+=1
-	AudioServer.remove_bus_effect(bus,0)
+	# Every name other scripts use, through either door, and a name nobody knows.
+	for key in ["stone_throw","stone_land","casing","crows","dial","glass_up","glass_down","range","medal","mark","contract","dry","steel","flesh","wood","stone","metal","water","snow_hit","ground","ground0","snap"]:
+		quiet();audio.emit(key,Vector3(2,0,0));expect(playing(audio.pool).size()==1,"emit "+key)
+		for v in audio.clicks:v.stream=null
+		audio.ui(key);expect(playing(audio.clicks).size()==1,"ui "+key)
+	quiet();audio.emit("nothing",Vector3.ZERO);expect(playing(audio.pool).is_empty(),"unknown name")
+	audio.ui("nothing")
+	# A quiet voice used again must not carry its level into the next sound.
+	audio.emit("steel",Vector3.ZERO,-16)
+	expect(audio.pool[audio.head].volume_db==-16. and audio.pool[audio.head].max_db==3.,"voice reset")
+	# Crack first, then the thump, and the wait grows with distance.
+	quiet();audio.shot(Vector3(0,0,-190),Vector3(0,0,1),Vector3(2,0,0),0,false,800.)
+	await create_timer(.35).timeout
+	expect(has(audio.pool,"snap") and !has(audio.pool,"far0"),"crack before the thump")
+	await create_timer(.32).timeout
+	expect(has(audio.pool,"far0"),"thump after the crack")
+	AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
 	audio.shutdown()
 	await create_timer(.2).timeout
 	print("REPORT MIX checks failed ",failures)

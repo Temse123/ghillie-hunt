@@ -2,6 +2,7 @@ extends SceneTree
 # What another hunter hears: which sound, from where, how far, and when.
 const Sound=preload("res://scripts/audio/sound.gd")
 class Ground:
+	var winter:=false
 	var path:=9.
 	var bank:=99.
 	func trail(_x,_z)->float:return path
@@ -77,14 +78,14 @@ func run()->void:
 	audio.shot(Vector3(0,0,-120),Vector3(0,0,1),Vector3(2,0,0),0,false,340.)
 	await create_timer(.12).timeout
 	expect(audio.pool.all(func(v):return v.stream==null),"shot heard before it could arrive")
-	await create_timer(.45).timeout
+	await create_timer(.62).timeout
 	var names:Array=audio.pool.filter(func(v):return v.stream!=null).map(func(v):return v.stream.resource_path.get_file())
-	expect(names.has("far0.wav") and names.any(func(n):return n.begins_with("snap")),"near miss "+str(names))
+	expect(names.any(func(n):return n.begins_with("far0")) and names.any(func(n):return n.begins_with("snap")),"near miss "+str(names))
 	for v in audio.pool:v.stop();v.stream=null
 	audio.shot(Vector3(0,0,-60),Vector3(1,0,1).normalized(),Vector3.ZERO,0,false,340.)
 	await create_timer(.4).timeout
 	names=audio.pool.filter(func(v):return v.stream!=null).map(func(v):return v.stream.resource_path.get_file())
-	expect(names==["far0.wav"],"wide shot "+str(names))
+	expect(names.size()==1 and names[0].begins_with("mid0"),"wide shot "+str(names))
 	audio.shutdown()
 	await create_timer(.2).timeout
 	print("PASS footsteps, landings, stance, reach, near misses" if failures==0 else "FAILED %d"%failures)
