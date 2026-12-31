@@ -39,7 +39,7 @@ func run()->void:
 	g.cfg.values.blur=0.
 	g.apply_settings()
 	g.session.port=31905
-	assert(g.session.host("Strafe","",g.R.DEFAULT.merged({"warmup":false},true),[0,0,0],false,true)==OK)
+	assert(g.session.host("Strafe","",g.R.DEFAULT.merged({"warmup":false,"map":3},true),[0,0,0],false,true)==OK)
 	g.session.start()
 	while g.session.stage!="field":await process_frame
 	p=g.session.me()

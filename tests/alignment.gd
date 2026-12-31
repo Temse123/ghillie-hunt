@@ -39,7 +39,8 @@ func run()->void:
 		p.predict(cmd,R.DEFAULT)
 		if j==0:continue
 		var local:Vector3=(p.position-start).rotated(Vector3.UP,-heading)
-		check(local.x*input>.0005,"motion opposed key during turn or reversal")
+		# A reversal brakes first. Weight takes at most a quarter of a second to turn round.
+		if j%20>=20-5 or j<20 and j>5:check(local.x*input>.0005,"motion opposed key during turn or reversal")
 		worst=maxf(worst,absf(local.z))
 		if j%15==0:p.reconcile(p.packet(),true,R.DEFAULT)
 	print("400 ground strafes across yaw wraps with reversals, maximum forward drift ",worst," m/tick")

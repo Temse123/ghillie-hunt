@@ -13,7 +13,7 @@ const DEFAULT={
 "preset":2,"scale":100,"aa":1,"anis":3,"fsr":0,"sharp":.45,"ao":true,"ao_quality":1,"ao_intensity":1.22,"ao_radius":1.3,
 "indirect":0,"shadows":2,"shadow_range":98,"filter":2,"tree_shadow":true,"wind":1.0,"grass":2,"surface":2,"texture":2,"fog":true,"rain":2,"cloud":2,"ssr":0,
 "soft_focus":false,"blur":0.0,"glow":false,"tonemap":2,"contrast":1.14,"saturation":1.02,"exposure":1.12,"vignette":.24,"grain":0.0,"aberration":0.0,
-"fov":90,"weapon_fov":70,"sensitivity":1.0,"ads_sens":.85,"invert":false,"bob":.42,"shake":.45,"hold_aim":true,"toggle_run":false,"scope_aa":1,
+"fov":90,"weapon_fov":70,"sensitivity":1.0,"ads_sens":.85,"invert":false,"bob":.42,"shake":.45,"camera_motion":100,"hold_aim":true,"toggle_run":false,"scope_aa":1,
 "cross":0,"cross_alpha":1.0,"hud":1.0,"map_size":172,"opacity":.9,"rotate":false,"zoom":1.0,"palette":false,
 "bullet_cam":true,"meter":false,"rifle_set":0,"master":.74,"weapons":.72,"movement":.8,"ambience":.56,"ui":.55}
 # Raise LOOK when the art direction changes. Saved values that still match an
@@ -153,7 +153,7 @@ func options(page:int)->Array:
 		2:return [["ao",null],["ao_quality",QUALITY],["ao_radius",.3,3,.1],["ao_intensity",.1,3,.1],["indirect",["Off","Low","Medium","High","Ultra"]],["shadows",["Off","Low","Medium","High","Ultra"]],["shadow_range",30,190,5],["filter",["Hard","Soft I","Soft II","Soft III","Soft IV"]],["tree_shadow",null]]
 		3:return [["grass",QUALITY],["wind",.25,1.3,.05],["fog",null],["cloud",QUALITY],["rain",QUALITY],["ssr",["Basic","Low","Medium","High","Ultra"]]]
 		4:return [["glow",null],["blur",0,1,.05],["soft_focus",null],["tonemap",["Linear","Reinhard","Filmic","ACES","AgX"]],["contrast",.85,1.3,.01],["saturation",.6,1.35,.01],["exposure",.85,1.15,.01],["grain",0,.12,.005],["aberration",0,.004,.0002],["vignette",0,.55,.01]]
-		5:return [["fov",60,120,1],["weapon_fov",55,90,1],["sensitivity",.1,3,.05],["ads_sens",.15,2,.05],["invert",null],["bob",0,1,.05],["shake",0,1,.05],["hold_aim",null],["toggle_run",null],["bullet_cam",null],["hud",.8,1.35,.05],["cross",["White","Amber","Lime","Rose"]],["cross_alpha",0,1,.05],["map_size",100,270,2],["opacity",.2,1,.05],["rotate",null],["zoom",.65,3,.05],["palette",null]]
+		5:return [["fov",60,120,1],["weapon_fov",55,90,1],["sensitivity",.1,3,.05],["ads_sens",.15,2,.05],["invert",null],["bob",0,1,.05],["shake",0,1,.05],["camera_motion",0,100,5],["hold_aim",null],["toggle_run",null],["bullet_cam",null],["hud",.8,1.35,.05],["cross",["White","Amber","Lime","Rose"]],["cross_alpha",0,1,.05],["map_size",100,270,2],["opacity",.2,1,.05],["rotate",null],["zoom",.65,3,.05],["palette",null]]
 		6:return [["meter",null]]
 		7:return [["master",0,1,.01],["weapons",0,1,.01],["movement",0,1,.01],["ambience",0,1,.01],["ui",0,1,.01],["rifle_set",["Match rifle","01   Classic","02   Sharp","03   Heavy","04   Dry","05   Muted"]]]
 	return []

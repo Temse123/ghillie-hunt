@@ -15,6 +15,7 @@ var barrel:MeshInstance3D
 # How busy the right hand is with the bolt, for the first-person framing.
 var work:=0.
 var stroke_phase:=Vector2.ZERO
+var stroke_time:=0.
 var release_kick:=0.
 var seat_kick:=0.
 var lock_kick:=0.
@@ -24,6 +25,14 @@ var glove_covers:Array[MeshInstance3D]=[]
 var sleeves:Array[MeshInstance3D]=[]
 var casing:MeshInstance3D
 var muzzle_light:OmniLight3D
+# The emptied magazine that drops out of the well by itself.
+var spent:MeshInstance3D
+# Finger on the trigger, 0 to 1, pressed by a shot or a dry pull.
+var squeeze:=0.
+var pull_age:=10.
+# First person only: where the shoulders hold the elbows, in the rifle's own space.
+var body:=Transform3D.IDENTITY
+var embodied:=false
 
 const G=preload("res://scripts/world/ghillie.gd")
 const Smith=preload("res://scripts/combat/smith.gd")
@@ -161,10 +170,11 @@ func setup(i:int,skin:int,sleeve:int=-1,wearer:int=-1)->void:
 		F.instance(bolt,Smith.bolt(i,skin))
 		clip=F.instance(self,Smith.magazine(i,skin),MAGAZINE)
 		casing=F.instance(self,shell());casing.visible=false
+		spent=F.instance(self,Smith.magazine(i,skin),MAGAZINE);spent.visible=false
 	else:
 		barrel.mesh=make_model(i,skin)
 		bolt.get_child(0).mesh=Smith.bolt(i,skin)
-		clip.mesh=Smith.magazine(i,skin)
+		clip.mesh=Smith.magazine(i,skin);spent.mesh=clip.mesh
 	muzzle_light.position=muzzle+Vector3.FORWARD*.04
 	var suit:=maxi(sleeve,wearer)
 	if suit>=0:
@@ -182,7 +192,7 @@ func setup(i:int,skin:int,sleeve:int=-1,wearer:int=-1)->void:
 			else:sleeves[j].mesh=arm
 	for h in hands+sleeves:h.visible=suit>=0
 	if sleeve>=0:
-		for obj in [barrel,bolt.get_child(0),clip,casing]+hands+glove_covers+sleeves:obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for obj in [barrel,bolt.get_child(0),clip,casing,spent]+hands+glove_covers+sleeves:obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	animate(0.,0.)
 
 static func shell()->Mesh:
@@ -194,9 +204,12 @@ static func shell()->Mesh:
 	return cache["shell"]
 
 func fire()->void:
-	report_age=0
+	report_age=0;pull_age=0.
 	muzzle_light.visible=true
 	muzzle_light.light_energy=3.6
+
+# The finger pulls and nothing happens.
+func dry()->void:pull_age=0.
 
 # Pivot into the reload, settle on the shoulder after the lock.
 static func lowered(load:float)->float:
@@ -228,6 +241,32 @@ func handling_offset(loading:float)->Vector3:
 		-.021*release_kick+.016*seat_kick-.009*lock_kick,
 		.028*stroke_phase.y*work-.016*seat_kick+.009*lock_kick)
 
+# The same work as the player sees it. With rounds left the rifle rolls over to
+# show its well. Run empty, the muzzle climbs and a quick turn of the wrists
+# throws the old magazine clear to the left, with the breech open all the while. For the bolt
+# the rifle cants to the left, so the handle and the open action are in sight.
+func bench_rotation(loading:float)->Vector3:
+	var shift:=lowered(loading)*(1.-smoothstep(.674,.794,loading))
+	var pull:=stroke_phase.y*work
+	var turn:=Vector3(.30,.36,-.66)*shift
+	if open_reload:
+		turn=Vector3(.46,.20,-.46)*shift+Vector3(.06,.08,-.26)*pulse(loading,.105,.190,.315)
+		turn+=Vector3(.05,.05,-.10)*pulse(loading,.50,.60,.70)
+	else:turn+=Vector3(-.03,.05,-.09)*pulse(loading,.27,.40,.56)
+	return turn+Vector3(.075,-.10,.33-.27*smoothstep(.04,.16,loading)*(1.-smoothstep(.60,.72,loading)))*work+Vector3(
+		-.052*release_kick+.075*seat_kick+.050*pull-.034*lock_kick,
+		.032*release_kick-.02*seat_kick-.030*pull,
+		-.081*release_kick+.065*seat_kick+.085*stroke_phase.x*work-.085*lock_kick)
+
+func bench_offset(loading:float)->Vector3:
+	var shift:=lowered(loading)*(1.-smoothstep(.674,.794,loading))
+	var place_at:=Vector3(-.10,.135,-.10)*shift
+	if open_reload:place_at=Vector3(-.075,.110,-.075)*shift+Vector3(.0,.022,.0)*pulse(loading,.105,.172,.285)
+	return place_at+Vector3(-.150,.085,-.085)*work+Vector3(
+		-.012*release_kick-.010*stroke_phase.x*work,
+		-.021*release_kick+.022*seat_kick-.012*lock_kick,
+		.034*stroke_phase.y*work-.016*seat_kick-.012*lock_kick)
+
 static func aligned(fingers:Vector3,back:Vector3)->Basis:
 	var z:=-fingers.normalized()
 	var x:=back.cross(z).normalized()
@@ -241,15 +280,18 @@ func hold_magazine()->Transform3D:
 	return Transform3D(aligned(Vector3(.66,.10,-.74),Vector3(.10,-1,0)),Vector3(-.058,WELL[model]-.018,-.232))
 func hold_knob()->Transform3D:
 	# Keep the pads closed around the same point while the wrist turns.
-	var wrist_turn:=Basis(Vector3.BACK,.22*bolt.rotation.z)*Basis(Vector3.RIGHT,.18*stroke_phase.y)
+	var shove:=smoothstep(.50,.56,stroke_time)*(1.-smoothstep(.93,1.,stroke_time))
+	var wrist_turn:=Basis(Vector3.BACK,.34*bolt.rotation.z)*Basis(Vector3.RIGHT,.20*stroke_phase.y-.16*shove)*Basis(Vector3.UP,.14*stroke_phase.y-.10*shove)
 	var b:=wrist_turn*aligned(Vector3(-.57,.39,-.73),Vector3(.46,.84,.03))
 	return Transform3D(b,bolt.transform*KNOB-b*Vector3(-.004,-.032,-.112))
 
 # Carry the magazine in its own frame. It must enter and leave the
 # well vertically. Only the free part of the path sweeps out to the side.
-func left_at(t:float)->Array:
+# With rounds left the old magazine goes down to the pouch and a full one comes
+# back. Run empty, the old one falls and the hand is already on its way.
+func left_at(t:float,empty:bool=false)->Array:
 	var rest:=hold_fore()
-	if t<=0. or t>=.806:return [rest,0.,0.]
+	if t<=0. or t>=.806:return [rest,0.,0.,0.]
 	var mag:=hold_magazine()
 	if t<.142 or t>.683:
 		var v:=smoothstep(.009,.139,t) if t<.142 else 1.-smoothstep(.683,.806,t)
@@ -258,30 +300,62 @@ func left_at(t:float)->Array:
 		palm.origin+=Vector3(-.053,-.052,.007)*arc
 		palm.basis=Basis(Vector3.FORWARD,.24*arc)*palm.basis
 		var grip:=smoothstep(.58,1.,v)
-		return [palm,.93*arc*(1.-grip),grip]
-	var drop:=smoothstep(.159,.262,t)*(1.-smoothstep(.578,.663,t))
-	var draw:=smoothstep(.218,.386,t)
-	var feed:=smoothstep(.418,.593,t)
-	var side:=draw*(1.-feed)
+		return [palm,.80*arc*(1.-grip),grip,.0]
 	var flick:=pulse(t,.426,.508,.577)
-	var path:=Vector3(0.,-.139*drop,0.)+Vector3(-.192,-.204,.286)*side
+	var path:Vector3
+	var side:float
+	if empty:
+		var drop:=smoothstep(.168,.250,t)*(1.-smoothstep(.580,.659,t))
+		side=smoothstep(.172,.352,t)*(1.-smoothstep(.402,.584,t))
+		path=Vector3(0.,-.139*drop,0.)+Vector3(-.150,-.400,.235)*side
+		path+=Vector3(-.085,.020,.020)*pulse(t,.163,.212,.330)
+	else:
+		var drop:=smoothstep(.159,.262,t)*(1.-smoothstep(.578,.663,t))
+		side=smoothstep(.206,.384,t)*(1.-smoothstep(.416,.590,t))
+		path=Vector3(0.,-.139*drop,0.)+Vector3(-.160,-.400,.265)*side
 	path+=Vector3(-.058,.033,-.037)*flick
 	var turn:=Basis(Vector3.BACK,.68*side-.16*flick)*Basis(Vector3.RIGHT,.53*side+.16*flick)*Basis(Vector3.UP,.31*flick)
 	var carrier:=Transform3D(turn,MAGAZINE+path)
 	var fingers:=carrier*Transform3D(mag.basis,mag.origin-MAGAZINE)
-	var exchange:=pulse(t,.364,.40,.448)
-	return [fingers,exchange*.39,1.-exchange*.48]
+	# The thumb and fingers let go at the catch and close on the full magazine.
+	if empty:
+		var free:=smoothstep(.158,.190,t)*(1.-smoothstep(.350,.405,t))
+		return [fingers,free*.62,1.-free*.92,free*.30]
+	var exchange:=pulse(t,.350,.395,.440)
+	return [fingers,exchange*.39,1.-exchange*.48,0.]
 
-func place(i:int,at:Transform3D,open:float=0.,hold:float=0.)->void:
+func place(i:int,at:Transform3D,open:float=0.,hold:float=0.,third:float=0.,fourth:float=0.)->void:
 	hands[i].transform=at
 	hands[i].set_blend_shape_value(0,open);hands[i].set_blend_shape_value(1,hold)
+	hands[i].set_blend_shape_value(2,third)
+	if i==1:hands[i].set_blend_shape_value(3,fourth)
+	if !embodied:sleeve(i)
+
+# The elbow hangs from the shoulder and follows the hand part of the way, so the
+# arm swings as the rifle turns instead of being nailed to it.
+func sleeve(i:int)->void:
 	if i>=sleeves.size():return
-	var elbow:Vector3=ELBOWS[i]+(at.origin-(hold_fore() if i==0 else hold_grip()).origin)*Vector3(.35,.35,.45)
-	if i==1:elbow+=Vector3(.102,.067,.077)*work
+	var at:=hands[i].transform
+	var home:Vector3=(hold_fore() if i==0 else hold_grip()).origin
+	var elbow:Vector3
+	if embodied:
+		var fixed:Vector3=body*ELBOWS[i]
+		elbow=fixed+(at.origin-body*home)*(Vector3(.45,.35,.45) if i==0 else Vector3(.62,.52,.42))
+	else:
+		elbow=ELBOWS[i]+(at.origin-home)*Vector3(.35,.35,.45)
+		if i==1:elbow+=Vector3(.102,.067,.077)*work
 	# Join the sleeve to the glove cuff as the wrist rotates.
 	var cuff:=at*Vector3(0,0,.028)
 	var v:=elbow-cuff
-	sleeves[i].transform=Transform3D(Basis(Quaternion(Vector3.UP,v.normalized())).scaled_local(Vector3(1,v.length()/REACH[i],1)),cuff-v.normalized()*.024)
+	var stretch:=clampf(v.length()/REACH[i],.82,1.35)
+	sleeves[i].transform=Transform3D(Basis(Quaternion(Vector3.UP,v.normalized())).scaled_local(Vector3(1,stretch,1)),cuff-v.normalized()*.024)
+
+# Hang both arms from a body that stays put while the rifle moves. still is where
+# the rifle would be at rest and now where it is, both in the same space.
+func embody(still:Transform3D,now:Transform3D)->void:
+	body=now.affine_inverse()*still
+	embodied=true
+	for i in hands.size():sleeve(i)
 
 func wrist(i:int)->Vector3:return hands[i].position
 # Let the body borrow a hand, for example to push off the ground.
@@ -306,6 +380,7 @@ func animate(dt:float,loading:float)->void:
 	if loading>.69:
 		phase=.49+.51*smoothstep(.797,.946,loading) if open_reload else clampf((loading-.779)/.17,0.,1.)
 		grab=smoothstep(.707,.779,loading)*(1.-smoothstep(.944,.997,loading))
+	stroke_time=phase
 	stroke_phase=stroke(phase)
 	release_kick=pulse(loading,.155,.233,.345)
 	seat_kick=pulse(loading,.622,.664,.725)
@@ -319,12 +394,15 @@ func animate(dt:float,loading:float)->void:
 	if casing.visible:
 		casing.position=Vector3(.03+1.35*flight,-.075+.95*flight-4.6*flight*flight,-.215+.55*flight)
 		casing.rotation=Vector3(flight*9.,flight*17.,0)
-	clip.visible=loading<.382 or loading>.418
+	pull_age+=dt
+	squeeze=smoothstep(0.,.030,pull_age)*(1.-smoothstep(.070,.190,pull_age))
+	clip.visible=loading<.163 or loading>.398 if open_reload else loading<.382 or loading>.410
+	drop_magazine(loading)
 	clip.transform=Transform3D(Basis.IDENTITY,MAGAZINE)
 	if hands.is_empty():return
-	var left:=left_at(clampf(loading,0.,1.))
+	var left:=left_at(clampf(loading,0.,1.),open_reload)
 	var hand:Transform3D=left[0]
-	place(0,hand,left[1],left[2])
+	place(0,hand,left[1],left[2],left[3])
 	if loading>.159 and loading<.663:clip.transform=hand*hold_magazine().affine_inverse()*clip.transform
 	var palm:=hold_grip().interpolate_with(hold_knob(),grab)
 	var arc:=4.*grab*(1.-grab)
@@ -332,4 +410,16 @@ func animate(dt:float,loading:float)->void:
 	palm.origin+=(Vector3(.054,-.006,.033) if returning else Vector3(.055,.025,.014))*arc
 	palm.basis=Basis(Vector3.UP,-.24*arc)*palm.basis
 	var closed:=smoothstep(.58,1.,grab)
-	place(1,palm,.85*arc*(1.-closed),closed)
+	# Hooked fingers pull. The hand then loosens and rides the bolt home.
+	var ride:=smoothstep(.46,.56,phase)*(1.-smoothstep(.80,.93,phase))*closed*.75
+	place(1,palm,.85*arc*(1.-closed),closed-ride,squeeze*(1.-grab)*(1.-arc),ride)
+
+# It slides down the well, then gravity takes it and it tips over.
+func drop_magazine(loading:float)->void:
+	var since:=(loading-.163)*float(K.rifles[model].reload_time)
+	spent.visible=open_reload and since>=0. and since<.62 and loading<.6
+	if !spent.visible:return
+	var tip:=maxf(0.,since-.13)
+	var down:=basis.orthonormalized().inverse()*Vector3.DOWN
+	var way:=Vector3.DOWN.lerp(down,smoothstep(.08,.30,since))
+	spent.transform=Transform3D(Basis(Vector3.RIGHT,-2.6*tip)*Basis(Vector3.BACK,1.5*tip),MAGAZINE+way*(.35*since+4.9*since*since)+Vector3(.10,0.,.06)*tip)

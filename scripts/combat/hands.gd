@@ -9,11 +9,18 @@ const Tailor=preload("res://scripts/movement/tailor.gd")
 const LEFT=[
 	[[44,48,24],[46,52,26],[50,54,28],[54,56,28],[50,46,16]],
 	[[8,14,8],[10,16,10],[14,20,12],[20,24,14],[52,8,8]],
-	[[46,40,22],[50,44,24],[54,46,26],[58,48,28],[34,52,30]]]
+	[[46,40,22],[50,44,24],[54,46,26],[58,48,28],[34,52,30]],
+	[[26,20,12],[26,22,12],[28,24,14],[32,28,16],[24,18,12]]]
 const RIGHT=[
 	[[16,36,20],[72,74,34],[76,76,36],[80,78,38],[22,40,34]],
 	[[10,18,10],[14,22,12],[18,24,14],[24,28,16],[44,14,8]],
-	[[57,66,36],[62,72,40],[65,73,42],[69,74,44],[23,49,30]]]
+	[[57,66,36],[62,72,40],[65,73,42],[69,74,44],[23,49,30]],
+	[[24,62,38],[72,74,34],[76,76,36],[80,78,38],[22,44,36]],
+	[[34,40,22],[46,52,28],[54,60,34],[60,64,36],[40,30,18]]]
+# Names of the poses after the resting one, in the order above. flat is the hand
+# that reaches or cups, squeeze the finger on the trigger, push the loose hand
+# that rides the bolt forward.
+const POSES=[["open","hold","flat"],["open","hold","squeeze","push"]]
 static var made:Dictionary={}
 
 static func finger(f:F,base:Vector3,yaw:float,curl:Array,bones:Array,r:float,color:Color,tip:Color,side:float,roll:float=0.)->void:
@@ -95,7 +102,7 @@ static func glove(side:float,pose:Array,cloth:Color,leather:Color,coarse:bool)->
 	finger(f,Vector3(.030,-.006,-.030),-deg_to_rad(thumb[0]),[thumb[1]*.5,thumb[1]*.5,thumb[2]],[.034,.024,.018],.0138,cloth,leather,side,-.75)
 	return f
 
-# One mesh for each hand, with the open and holding poses as blend shapes.
+# One mesh for each hand, with its other poses as blend shapes.
 static func mesh(i:int,suit:int=0)->ArrayMesh:
 	var plain:=Tailor.K.plain(suit)
 	var key:=i+(3000+suit*2 if plain else 0)
@@ -108,9 +115,9 @@ static func mesh(i:int,suit:int=0)->ArrayMesh:
 	if plain:base.dye(suit)
 	var result:=ArrayMesh.new()
 	result.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
-	result.add_blend_shape("open");result.add_blend_shape("hold")
+	for id in POSES[i]:result.add_blend_shape(id)
 	var morphs:=[]
-	for j in [1,2]:
+	for j in range(1,poses.size()):
 		var f:=shape(side,poses[j],cloth,leather)
 		var part:=[]
 		part.resize(3)
@@ -167,3 +174,31 @@ static func sleeve(skin:int,i:int,length:float)->Mesh:
 			g.spray(p,axis,Vector3(-axis.z,0.,axis.x),Vector3.UP+axis*.2,.081+.034*minf(t,1.),true)
 	made[key]=g.finish(Tailor.cut(f,skin))
 	return made[key]
+
+# Field glasses for the moment they travel to the eyes. Eyepieces toward +Z.
+static func binocular()->Mesh:
+	if made.has(-1):return made[-1]
+	var f:=F.new()
+	var shell:=Color("2f3428")
+	var dark:=Color("131514")
+	for s in [-1.,1.]:
+		var x:float=s*.034
+		f.finish=F.RUBBER
+		f.lathe([Vector2(.066,.0165),Vector2(.068,.0190),Vector2(.066,.0208),Vector2(.050,.0205),Vector2(.047,.0180)],Vector2(x,0),dark,28)
+		f.finish=F.LENS
+		f.lathe([Vector2(.0615,.0160),Vector2(.0610,.0160)],Vector2(x,0),Color("0d1c24"),28)
+		f.finish=F.POLYMER
+		f.lathe([Vector2(.047,.0170),Vector2(.040,.0185),Vector2(.034,.0185)],Vector2(x,0),dark.lightened(.08),28,14,.0010,.047,.034)
+		f.finish=F.RUBBER
+		# Prism housing, then the tube flaring to the objective.
+		f.hull([[.036,.0205,.0200],[.030,.0245,.0235],[-.006,.0250,.0240],[-.016,.0225,.0220],[-.060,.0235,.0235],[-.084,.0275,.0275],[-.112,.0282,.0282],[-.115,.0262,.0262]].map(func(r):return F.superellipse(Vector3(x+s*.004,0.,r[0]),Vector2(r[1],r[2]),2.5,24)),shell)
+		for j in 5:f.add("round",Vector3(x+s*.0275,-.012+.006*j,-.040),Vector3(.005,.0032,.050),shell.darkened(.25))
+		f.finish=F.LENS
+		f.lathe([Vector2(-.113,.0240),Vector2(-.1155,.0240)],Vector2(x+s*.004,0),Color("12303a"),28)
+	# Bridge, hinge and focus wheel.
+	f.finish=F.POLYMER
+	f.carve([[.020,.006,.018,.0095],[.012,.006,.021,.0115],[-.006,.006,.021,.0115],[-.014,.006,.018,.0095]],shell.darkened(.2),3.,18)
+	f.carve([[-.052,.004,.016,.0070],[-.070,.004,.016,.0070]],shell.darkened(.2),3.,18)
+	f.lathe([Vector2(.036,.0088),Vector2(.034,.0100),Vector2(.018,.0100),Vector2(.016,.0088)],Vector2(0.,.010),dark,28,14,.0012,.034,.018)
+	made[-1]=f.bake(F.fabric())
+	return made[-1]
