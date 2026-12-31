@@ -1,8 +1,23 @@
-# Ghillie Hunt 0.9.9
+# Ghillie Hunt 1.0
 
 **[Download the game for Windows (0.9.9, 234 MB)](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe)**. It is one file. Open it to play. Windows may warn that it is unsigned.
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
+
+## The sniper update   ·   1.0
+
+- **Stalk**, the new main mode. You hold a contract on one other hunter, and someone holds one on you. Every 25 seconds you get a rough direction and distance, never a position. Your contract is worth 3 points, anyone else 1. The first to 15 wins. With two players it is a duel. All six earlier modes are still there under **Match rules**.
+- **Shoot and move.** Stay within 15 m of the spot you fired from for 30 seconds and crows gather over you. You are warned first. Waiting without firing never brings them.
+- **Signs.** Grass leans where someone passed and rises again within about 40 seconds. A flattened patch shows where someone lay, and a spent case where they fired.
+- **Wind and zero.** Rounds drift a little in the wind. **E** and **Q** set the scope zero from 50 to 300 m. The scope has mil marks.
+- **Binoculars** on **B**. Fire measures the distance. **X** marks a spot for your team.
+- **Steady aim.** Lie down, rest the rifle on something solid, and hold your breath. Sprinting makes your aim shake for a while.
+- **Glint.** A scope at high zoom can flash when you aim toward the sun.
+- **Throw a stone** with **T** to make a noise somewhere else.
+- **New rifle sounds.** Each rifle has its own shots, echoes for woods, open ground, buildings and snow, and a crack before the thump when a round passes close.
+- **About three times as many animals**, with boar, badgers, squirrels, ducks and owls. They notice careless hunters and give them away. They still cannot be hurt.
+- **New defaults:** jumping in a chain is off, sprinting uses stamina, and the map shows your own team only. The host can change all of these.
+- **Everyone needs 1.0.** Older versions cannot join a 1.0 room, or the other way round. The game says so.
 
 ## Every map in snow   ·   0.9.9
 

@@ -415,7 +415,7 @@ func scoreboard(s,m,me,c:Vector2)->void:
 	y+=44
 	var cols:=[right-250,right-140,right-20]
 	ink(Vector2(left+14,y),"HUNTER",15,Look.DIM)
-	for i in 3:ink(Vector2(cols[i],y),["TAGS","FALLS","RATIO"][i],15,Look.DIM,Look.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in 3:ink(Vector2(cols[i],y),["POINTS" if s.rules.mode==6 else "TAGS","FALLS","RATIO"][i],15,Look.DIM,Look.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
 	y+=12
 	var last:int=-1
 	for p in group:

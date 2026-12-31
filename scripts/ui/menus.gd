@@ -655,7 +655,7 @@ func settings()->void:
 	if page==8:
 		for id in cfg.keys:
 			var h:=row(pane,6)
-			fill(text(h,"    "+id.capitalize()))
+			fill(text(h,"    "+key_name(id)))
 			var button:=btn(h,cfg.key_title(id),bind_key.bind(id),false,36)
 			button.custom_minimum_size.x=150
 			var wipe:=btn(h,"Clear",clear_key.bind(id),false,36)
@@ -688,7 +688,7 @@ func settings()->void:
 func select_tab(i:int)->void:page=i;settings()
 func bind_key(id:String)->void:
 	binding=id
-	note.text="Press the new input for "+id.capitalize()+"   •   Esc cancels"
+	note.text="Press the new input for "+key_name(id)+"   •   Esc cancels"
 func clear_key(id:String)->void:cfg.rebind(id,0);settings()
 func key_input(ev:InputEvent)->bool:
 	if binding.is_empty():return false
@@ -970,3 +970,5 @@ func escape()->void:
 			if editing:leave_rules()
 			else:home()
 		"":pause_menu()
+static func key_name(id:String)->String:
+	return {"glass":"Binoculars","mark":"Mark for team","throw":"Throw stone","zero_up":"Zero farther","zero_down":"Zero closer"}.get(id,id.capitalize())

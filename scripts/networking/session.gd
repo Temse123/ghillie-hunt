@@ -668,7 +668,15 @@ func simulate()->void:
 			for pid in frames:
 				var mate=players[pid]
 				if dest.out or dest.team==mate.team and dest.team!=0 or dest.position.distance_squared_to(mate.position)<90000 or ticks%12<3:nearby[pid]=frames[pid]
-			update.rpc_id(id,match_state.snapshot()+[clock],nearby)
+			# One packet must stay below the network's size limit, so a full room is
+			# sent in parts of six hunters.
+			var state:Array=match_state.snapshot()+[clock]
+			var part:Dictionary={}
+			for pid in nearby:
+				part[pid]=nearby[pid]
+				if part.size()==6:
+					update.rpc_id(id,state,part);part={}
+			if !part.is_empty() or nearby.is_empty():update.rpc_id(id,state,part)
 
 @rpc("authority","call_remote","unreliable_ordered",3)
 func update(info:Array,frames:Dictionary)->void:
