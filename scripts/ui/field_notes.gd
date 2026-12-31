@@ -140,7 +140,10 @@ func _draw()->void:
 	var y:=30.+(136. if game.cfg.values.meter else 0.)
 	if !p.out:
 		var hunting:bool=s.rules.mode==6 and !s.warm and m.phase=="live"
-		draw_texture_rect(game.hud.shade_tex,Rect2(Vector2(x-310*k,y-52*k),Vector2(440*k,(236. if hunting else 130.)*k)),false,Color(1,1,1,.85))
+		var tall:=(104. if hunting else 0.)+(36. if p.alive() else 0.)+(46. if p.alive() and (warn>0. or crows.has(s.local_id)) else 0.)
+		if tall:
+			draw_rect(Rect2(x-252*k,y-10*k,264*k,(tall+14.)*k),Color(.02,.027,.023,.46))
+			draw_rect(Rect2(x-252*k,y-10*k,2,(tall+14.)*k),Color(Look.WARN if warn>0. or crows.has(s.local_id) else Look.TEXT,.5))
 		if hunting:y=contract(s,p,x,y,k)
 		if p.alive():
 			y=exposed(x,y,k)

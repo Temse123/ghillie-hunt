@@ -23,8 +23,9 @@ void vertex(){
  NORMAL=normalize(vec3(NORMAL.x*.5,1.,NORMAL.z*.5));
 }
 void fragment(){
- vec3 base=mix(vec3(.10,.125,.045),vec3(.235,.25,.12),up);
- base=mix(base,vec3(.31,.27,.15),dry*.6*up);
+ if(!FRONT_FACING)NORMAL=-NORMAL;
+ vec3 base=mix(vec3(.13,.15,.055),vec3(.34,.35,.19),up);
+ base=mix(base,vec3(.40,.34,.19),dry*.6*up);
  ALBEDO=base*(1.-.3*shade);
  ROUGHNESS=.62;SPECULAR=.12;
  BACKLIGHT=ALBEDO*.4;
