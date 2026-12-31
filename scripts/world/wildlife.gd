@@ -82,7 +82,7 @@ static func soak(wet:int)->void:
 
 func change(state:int,blend:float=.24)->void:
 	shown=state;elapsed=0.
-	motion.play(["idle","graze","walk","idle","trot","trot"][state],blend)
+	motion.play(["idle","graze","walk","idle","trot","trot","idle","graze","walk","idle","idle"][state],blend)
 
 func accent(bone:String,rotation_delta:Vector3)->void:
 	var idx:=rig.find_bone(bone)
@@ -91,7 +91,7 @@ func accent(bone:String,rotation_delta:Vector3)->void:
 	offsets[idx]=q
 	rig.set_bone_pose_rotation(idx,q*Quaternion.from_euler(rotation_delta))
 
-func tick(dt:float,b,eye:Vector3,wet:int)->void:
+func tick(dt:float,b,eye:Vector3,wet:int,lens:=0.,ahead:=true)->void:
 	soak(wet)
 	var ease_in:=1.-exp(-dt*28.)
 	position=b.pos if position.distance_squared_to(b.pos)>16. else position.lerp(b.pos,ease_in)
@@ -103,8 +103,10 @@ func tick(dt:float,b,eye:Vector3,wet:int)->void:
 		furry=near
 		skin.material_override=coats[hue+3] if near else coats[hue]
 	age+=dt;elapsed+=dt;owed+=dt
-	if owed<(0. if away<45. else .05 if away<110. else .13):return
-	var step:=owed;owed=0.
+	# Out of view or past its drawing range, the skeleton can wait.
+	if !ahead or away>262.:return
+	if owed<(0. if lens<45. else .05 if lens<110. else .13):return
+	var step:=minf(owed,.5);owed=0.
 	var dir:=Vector3(sin(b.yaw),0,cos(b.yaw))*.5
 	var pitch:float=-atan2(land.floor_at(b.pos.x+dir.x,b.pos.z+dir.z)-land.floor_at(b.pos.x-dir.x,b.pos.z-dir.z),1.)
 	rotation.x=lerp_angle(rotation.x,pitch,1.-exp(-step*6.))
