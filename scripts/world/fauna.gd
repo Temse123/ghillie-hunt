@@ -124,6 +124,7 @@ var who:Array=[]
 var shelter:Dictionary={}
 # Alarms on their way to a neighbour: time, beast or flock, from, level, hop.
 var pending:Array=[]
+var troops:Dictionary={}
 var delta:Array[PackedByteArray]=[]
 var greeted:Dictionary={}
 # Half-metre squares that can be walked on, worked out when first asked for.
@@ -153,6 +154,8 @@ func populate(valley,visual:bool)->void:
 				left=TROOP[kind]+(rng.randi_range(-1,1) if TROOP[kind]>1 else 0)
 			else:b.leader=first
 			left-=1;b.herd=herd
+			if !troops.has(herd):troops[herd]=[]
+			troops[herd].append(b)
 			beasts.append(b)
 			settle(b)
 			if visual:
@@ -595,7 +598,7 @@ func habit(b:Beast)->void:
 		var mine:=maxi(0,pool_at(here))
 		if b.leader and b.leader.state==SWIM and pool_at(b.leader.goal)!=mine:take_off(b,flight_goal(b,b.pos));return
 		b.goal=on_water(mine)
-		if b.leader and b.leader.state==SWIM:b.goal=b.goal.lerp(b.leader.goal,.6)
+		if b.leader and b.leader.state==SWIM:b.goal=b.goal.lerp(b.leader.goal,.4)
 		b.roving=true;b.last=clock
 		b.timer=here.distance_to(b.goal)/WALKING[DUCK]+rng.randf_range(1.,4.)
 		return
@@ -739,6 +742,7 @@ func think(b:Beast)->void:
 	if b.kind==FOX and b.state==WALK:
 		for o in beasts:
 			if o.kind==RABBIT and calm(o.state) and o.pos.distance_squared_to(b.pos)<64.:flee(o,b.pos,2)
+	if b.leader and b.state in [GRAZE,IDLE,REST,SWIM]:keep_apart(b)
 	match b.state:
 		WALK,RUN:
 			var gap:=Vector2(b.pos.x,b.pos.z).distance_to(b.goal)
@@ -747,6 +751,22 @@ func think(b:Beast)->void:
 		SWIM:
 			if Vector2(b.pos.x,b.pos.z).distance_to(b.goal)>.4:b.heading=atan2(b.goal.x-b.pos.x,b.goal.y-b.pos.z)
 		FLY:bear(b)
+
+# Nobody grazes or floats inside a neighbour.
+func keep_apart(b:Beast)->void:
+	var room:float=[1.2,.4,.5,.6,1.2,.6,.3,.65,.5,.5][b.kind]
+	for o in troops[b.herd]:
+		if o.id>=b.id:break
+		var way:=Vector2(b.pos.x-o.pos.x,b.pos.z-o.pos.z)
+		if way.length_squared()>room*room:continue
+		way=Vector2.from_angle(b.id*2.4) if way.length_squared()<.0001 else way.normalized()
+		var to:=Vector2(b.pos.x,b.pos.z)+way*room*1.6
+		if b.state==SWIM:
+			var pool:=pool_at(Vector2(b.pos.x,b.pos.z))
+			if pool<0 or to.distance_to(Vector2(land.pools[pool].x,land.pools[pool].y))>land.pools[pool].z-1.2 or land.beyond(to.x,to.y)>-2.5:to=on_water(maxi(0,pool))
+			b.goal=to;b.timer=maxf(b.timer,3.)
+		else:stroll(b,to+way*.9)
+		return
 
 func live(b:Beast)->void:
 	var dt:=clock-b.last
@@ -835,7 +855,7 @@ func _physics_process(dt:float)->void:
 		r.caw-=dt
 		if r.caw<=0.:
 			r.caw=rng.randf_range(1.6,4.2)
-			call_out("crow0",r.mid+Vector3.UP*15.,4.)
+			call_out("crow0",r.mid+Vector3.UP*18.,4.)
 
 # Guests glide each animal along what the host last said about it.
 func follow(b:Beast,dt:float)->void:

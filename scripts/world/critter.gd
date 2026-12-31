@@ -24,7 +24,7 @@ class Batch:
 		mm.set_instance_transform(n,at);n+=1
 
 class Pools extends Node3D:
-	const RING=7
+	const RING=9
 	const RINGS=16
 	var batches:Dictionary={}
 	var wanted:Dictionary={}
@@ -71,7 +71,7 @@ class Pools extends Node3D:
 			var rate:=(.62+.16*own)*(1. if i%3 else -1.)
 			var a:=clock*rate+i*TAU/RING
 			var wide:=lerpf(46.+20.*own,6.5+5.*own,there)+off*(60.+40.*own)
-			var high:=lerpf(9.,15.+4.5*own,there)+1.1*sin(clock*.7+i*1.9)+off*9.
+			var high:=lerpf(9.,18.+5.*own,there)+1.1*sin(clock*.7+i*1.9)+off*9.
 			var at:Vector3=r.mid+Vector3(cos(a)*wide,high,sin(a)*wide)
 			var way:=Vector3(-sin(a)*signf(rate),.06*cos(clock*.7+i*1.9),cos(a)*signf(rate))
 			if there<1.:way-=Vector3(cos(a),0,sin(a))*(1.-there)*1.2
@@ -79,7 +79,7 @@ class Pools extends Node3D:
 			# Leans into the turn, beats a few times and glides.
 			var basis_v:=Basis.looking_at(way.normalized())*Basis(Vector3.BACK,.42*signf(rate)*(1.-off))
 			var beat:=smoothstep(-.1,.5,sin(clock*.9+i*2.3)+(1.-there)+off)
-			var body:=Transform3D(basis_v.scaled_local(Vector3.ONE*1.12),at)*Transform3D(Basis.IDENTITY,Vector3(0,-.2,0))
+			var body:=Transform3D(basis_v.scaled_local(Vector3.ONE*1.3),at)*Transform3D(Basis.IDENTITY,Vector3(0,-.2,0))
 			var flap:=sin(clock*21.+i*1.3)*.62*beat+.14
 			var set_v:Array=flight[detail-1]
 			set_v[0].put(body)

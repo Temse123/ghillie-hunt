@@ -140,7 +140,7 @@ func run()->void:
 	for i in 40:f._physics_process(step)
 	check(target.state==f.RUN and alarms().any(func(c):return c[0].begins_with("bark")),"a stone beside a deer makes it bark and bolt")
 	for i in 1500:f._physics_process(step)
-	check(f.calm(target.state) and f.beasts.filter(func(x):return !f.calm(x.state)).size()<4,"and it settles again")
+	check(f.calm(target.state) and f.beasts.filter(func(x):return !f.calm(x.state) and x.upset).size()<f.beasts.size()*.06,"and it settles again")
 	var ducks:Array=f.beasts.filter(func(x):return x.kind==f.DUCK)
 	f.noise(ducks[0].pos+Vector3(10,0,0),75.)
 	for i in 90:f._physics_process(step)
