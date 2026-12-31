@@ -1,6 +1,9 @@
 class_name HuntMatch
 extends RefCounted
 const R=preload("res://resources/rules.gd")
+const Ring=preload("res://scripts/game_modes/ring.gd")
+const Referee=preload("res://scripts/game_modes/referee.gd")
+const STALK=6
 var rules:Dictionary
 var scores:=[0.0,0.0,0.0]
 var hill:=Vector2.ZERO
@@ -17,6 +20,12 @@ var day:float=14
 var peers:Dictionary
 var event:Callable
 var respawn:Callable
+# Sends to one player only: tell.call(pid,kind,args). Only the host sets it.
+var tell:Callable
+var ring:=Ring.new()
+var referee:=Referee.new()
+# The round behind the hit that is being settled, so its range can be told.
+var round_id:int=0
 
 func _init(r:Dictionary,players:Dictionary,notify:Callable,spawn:Callable)->void:
 	rules=r;peers=players;event=notify;respawn=spawn
@@ -25,6 +34,16 @@ func _init(r:Dictionary,players:Dictionary,notify:Callable,spawn:Callable)->void
 	left=r.minutes*60
 	day=randf_range(0,24) if r.hour==24 else r.hour
 	flags=[{},home(1),home(2)]
+	ring.tell=whisper;referee.tell=whisper
+
+func whisper(pid:int,kind:String,args:Array)->void:
+	if tell.is_valid():tell.call(pid,kind,args)
+
+# Everything the host announces passes by here, so shots and stones are counted.
+func witness(kind:String,a:Array)->void:
+	if phase!="live":return
+	if kind=="shot":referee.fired(a[0],a[2],a[4],elapsed)
+	elif kind=="stone":referee.log_of(a[0]).stones+=1
 
 func home(t:int)->Dictionary:
 	return {"pos":bases[t],"by":0,"timer":0.0}
@@ -63,6 +82,7 @@ func hurt(q,shooter:int,power:Vector3,storm:bool=false)->void:
 	var p=peers.get(shooter)
 	if !storm and (p==null or q.protection>0 or (p.team==q.team and p.team!=0)):return
 	q.hp=0 if storm else q.hp-1
+	if p!=null and !storm and phase=="live":referee.hit(shooter)
 	if q.hp>0:return
 	if phase=="practice":
 		# Nothing counts in warm-up, and everyone is soon back.
@@ -70,7 +90,10 @@ func hurt(q,shooter:int,power:Vector3,storm:bool=false)->void:
 		event.call("down",[shooter,q.pid,power])
 		return
 	if p!=null:
-		p.score+=1
+		var worth:int=ring.points(shooter,q.pid,elapsed) if rules.mode==STALK else 1
+		p.score+=worth
+		if worth>1:whisper(shooter,"paid",[q.pid,worth])
+		if phase=="live":referee.tagged(p,q,round_id,worth>1,elapsed,peers)
 		if rules.mode==2:scores[p.team]+=1
 	q.falls+=1
 	drop(q)
@@ -79,13 +102,15 @@ func hurt(q,shooter:int,power:Vector3,storm:bool=false)->void:
 	q.out=rules.mode==5
 	if rules.mode==4:q.team=2
 	event.call("down",[shooter,q.pid,power])
-	if p!=null and rules.mode==0 and p.score>=rules.limit:finish(p.callsign+" wins")
+	if p!=null and rules.mode in [0,STALK] and p.score>=rules.limit:finish(p.callsign+" wins")
 
 func finish(label:String)->void:
 	if phase=="over":return
 	result=label
 	phase="over"
 	left=12.0
+	for pid in referee.crows.keys():referee.scatter(pid)
+	if event.is_valid():event.call("debrief",[referee.card()])
 
 func team_win(t:int)->void:
 	finish("Draw" if t==0 else R.team(rules.mode,t)+" wins")
@@ -129,6 +154,8 @@ func tick(dt:float)->void:
 	if peers.size()<2:
 		finish("Waiting for friends")
 		return
+	referee.tick(peers,rules.get("restless",30),elapsed)
+	if rules.mode==STALK:ring.tick(peers,elapsed)
 	var counts:=[0,0,0]
 	var in_hill:=[0,0,0]
 	var last=null

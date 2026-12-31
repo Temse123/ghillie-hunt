@@ -368,10 +368,11 @@ func host_menu()->void:
 	var columns:=body(56)
 	var a:=stack(columns,330,5)
 	heading(a,"","Host match" if !editing else "Match rules")
-	for i in R.MODES.size():
+	# The mode the game is made for comes first.
+	for i in [6,0,1,2,3,4,5]:
 		entry(a,R.MODES[i],func():
 			rules.mode=i;rules.limit=R.LIMITS[i]
-			host_menu(),rules.mode==i,23,42)
+			host_menu(),rules.mode==i,23,38)
 	space(a,4)
 	var tip:=flow(text(a,R.HINT[rules.mode],16,DIM))
 	tip.custom_minimum_size=Vector2(330,48)
@@ -407,8 +408,8 @@ func host_menu()->void:
 	flow(text(m,"Practice on the map while people join.",14,DIM))
 	alert(m)
 	var b:=scroll(columns,480,0);fill(b.get_parent())
-	var fields:Array=[["max",2,16,1],["minutes",1,60,1],["size",R.diameters()],["radar",["Off","Objectives","Team + objectives"]],["switch",["Anywhere","At spawn","Out of combat"]]]
-	if rules.mode in [0,1,2,3]:fields.insert(1,["limit",1,500,1])
+	var fields:Array=[["max",2,16,1],["minutes",1,60,1],["size",R.diameters()],["radar",["Off","Objectives","Own team"]],["switch",["Anywhere","At spawn","Out of combat"]]]
+	if rules.mode in [0,1,2,3,6]:fields.insert(1,["limit",1,500,1])
 	if rules.mode==1:fields.append_array([["rotate",0,180,15],["capture",1,8,1]])
 	if rules.mode==3:fields.append(["return",5,45,5])
 	if rules.mode==4:fields.append_array([["infected",1,15,1],["infect_speed",.7,1.8,.05],["infect_hp",1,5,1],["infect_gun",["Loadout","Alder","Merlin","Cairn"]]])
@@ -418,6 +419,9 @@ func host_menu()->void:
 	fields.append_array([["weather",R.weathers(rules)],["hour",0,24,1],["cycle",0,1440,5],["public",null]])
 	caption(b,"Match rules",ACCENT)
 	for field in fields:option(b,field,rules)
+	space(b,12)
+	caption(b,"Fieldcraft",ACCENT)
+	for field in [["restless",0,90,5],["signs",null],["wind",["Off","Light","Full"]],["glint",null]]:option(b,field,rules)
 	space(b,12)
 	caption(b,"Movement and ballistics",ACCENT)
 	for field in [["hopping",null],["stamina",0,30,1],["accel",20,110,5],["brake",15,110,5],["drag",1,14,1],["air",1,24,1],["slide_time",.25,1.25,.05],["slide_drag",.5,2.5,.1],["speed",.6,1.7,.05],["drop",0,3,.1],["mag",0,12,1],["tracers",null],["ragtime",1,24,1],["ragmax",1,16,1],["rate",10,60,5]]:option(b,field,rules)
@@ -524,6 +528,15 @@ func card(parent:Control,i:int)->void:
 	b.mouse_entered.connect(func():frame.show();t.modulate=Color.WHITE)
 	b.mouse_exited.connect(func():frame.hide();t.modulate=Color(.72,.72,.72))
 
+const RULE_HELP={
+	"limit":"The first to reach this many points wins. In Stalk your contract is worth 3 and anyone else 1.",
+	"radar":"Rivals are never on the map. Own team also shows where your teammates are.",
+	"restless":"After you fire, staying within 15 m of the spot for this long brings crows circling over it. You are warned first, and moving on sends them away. Waiting without firing never does.",
+	"signs":"Trampled grass and crawl trails for about 40 seconds, flattened hides and spent cases. The same for everyone.",
+	"wind":"Wind pushes bullets sideways, more the farther they fly.",
+	"glint":"A scope aimed towards the sun can flash and give its owner away.",
+	"hopping":"Hold jump to keep hopping and gain speed.",
+	"stamina":"How long you can sprint before you have to catch your breath."}
 const HELP={
 	"master":"Everything at once.","weapons":"Shots, bolts, reloads and passing rounds.","movement":"Footsteps, brush, landings and changes of stance, yours and everyone else's.","ambience":"Wind, rain, water and wildlife.","ui":"Menu sounds, hit markers and match calls.","rifle_set":"Choose how your own rifle sounds to you.",
 	"monitor":"Select the display used by the game.","display":"Play in a window or fill the selected display.",
@@ -555,7 +568,7 @@ const HELP={
 	"toggle_run":"Switch sprint with one press or hold the key.","palette":"Identify allies with distinct symbols in addition to color.",
 	"rotate":"Turn the small map with your view. The tactical map stays north up."
 }
-const LABELS={"movement":"Footsteps and movement","rifle_set":"My rifle sounds","blur":"Camera motion blur","soft_focus":"Depth of field","surface":"Foliage surface detail","name":"Call sign","max":"Player limit","limit":"Win score","minutes":"Minutes","size":"Field width","radar":"Minimap information","switch":"Suit changes","rotate":"Rotation / seconds","capture":"Hunters to hold hill","return":"Flag return / seconds","infected":"Starting infected","infect_speed":"Infected speed","infect_hp":"Infected health","infect_gun":"Infected rifle","br_team":"Team battle royale","br_gun":"Starting rifle","shrink":"Storm duration %","protect":"Protection / s","cycle":"Full cycle (min) • 0 fixed","hour":"Start hour • 24 random","hopping":"Bunny hopping","stamina":"Sprint seconds • 0 unlimited","drag":"Ground friction","brake":"Deceleration","air":"Air control","accel":"Acceleration","speed":"Bullet speed multiplier","drop":"Gravity multiplier","mag":"Magazine • 0 default","ragtime":"Ragdoll seconds","ragmax":"Ragdoll limit","rate":"Snapshots per second","public":"List game on LAN","display":"Window mode","cap":"FPS limit • 0 unlimited","menu_cap":"Menu FPS","scale":"3D scale %","aa":"Anti-aliasing","scope_aa":"Optics anti-aliasing","anis":"Anisotropic filter","fsr":"Upscaling","sharp":"FSR sharpness","texture":"Ground texture detail","ao":"Ambient occlusion","ao_quality":"SSAO quality","ao_radius":"Occlusion radius","ao_intensity":"Occlusion intensity","indirect":"Indirect light • SSIL","filter":"Soft shadow filter","grass":"Extra ground cover","fog":"Volumetric light","rain":"Rain particles","cloud":"Cloud detail","ssr":"Reflections","fov":"Horizontal FOV","weapon_fov":"Weapon FOV","ads_sens":"Scoped sensitivity","bob":"Head bob","shake":"Recoil shake","bullet_cam":"Bullet camera","cross":"Reticle color","cross_alpha":"Reticle opacity","hud":"HUD scale","opacity":"Map opacity","zoom":"Map zoom","palette":"Team symbols","meter":"Performance overlay","ui":"Interface"}
+const LABELS={"movement":"Footsteps and movement","rifle_set":"My rifle sounds","blur":"Camera motion blur","soft_focus":"Depth of field","surface":"Foliage surface detail","name":"Call sign","max":"Player limit","limit":"Win score","minutes":"Minutes","size":"Field width","radar":"Minimap shows","restless":"Crows after a shot / s • 0 off","signs":"Trails, lie-ups and spent cases","glint":"Scope glint in the sun","switch":"Suit changes","rotate":"Rotation / seconds","capture":"Hunters to hold hill","return":"Flag return / seconds","infected":"Starting infected","infect_speed":"Infected speed","infect_hp":"Infected health","infect_gun":"Infected rifle","br_team":"Team battle royale","br_gun":"Starting rifle","shrink":"Storm duration %","protect":"Protection / s","cycle":"Full cycle (min) • 0 fixed","hour":"Start hour • 24 random","hopping":"Bunny hopping","stamina":"Sprint seconds • 0 unlimited","drag":"Ground friction","brake":"Deceleration","air":"Air control","accel":"Acceleration","speed":"Bullet speed multiplier","drop":"Gravity multiplier","mag":"Magazine • 0 default","ragtime":"Ragdoll seconds","ragmax":"Ragdoll limit","rate":"Snapshots per second","public":"List game on LAN","display":"Window mode","cap":"FPS limit • 0 unlimited","menu_cap":"Menu FPS","scale":"3D scale %","aa":"Anti-aliasing","scope_aa":"Optics anti-aliasing","anis":"Anisotropic filter","fsr":"Upscaling","sharp":"FSR sharpness","texture":"Ground texture detail","ao":"Ambient occlusion","ao_quality":"SSAO quality","ao_radius":"Occlusion radius","ao_intensity":"Occlusion intensity","indirect":"Indirect light • SSIL","filter":"Soft shadow filter","grass":"Extra ground cover","fog":"Volumetric light","rain":"Rain particles","cloud":"Cloud detail","ssr":"Reflections","fov":"Horizontal FOV","weapon_fov":"Weapon FOV","ads_sens":"Scoped sensitivity","bob":"Head bob","shake":"Recoil shake","bullet_cam":"Bullet camera","cross":"Reticle color","cross_alpha":"Reticle opacity","hud":"HUD scale","opacity":"Map opacity","zoom":"Map zoom","palette":"Team symbols","meter":"Performance overlay","ui":"Interface"}
 const SHARE=["master","movement","weapons","ambience","ui","opacity","cross_alpha","bob","shake"]
 func readout(id:String,v:float)->String:
 	return "%d%%"%roundi(v*100) if id in SHARE else str(roundi(v)) if is_equal_approx(v,roundf(v)) else str(snappedf(v,.0001))
@@ -563,12 +576,14 @@ func option(parent:Control,desc:Array,source:Dictionary)->void:
 	var id:String=desc[0]
 	var label:String=LABELS.get(id,id.capitalize())
 	if source==cfg.values and id=="rotate":label="Rotate minimap"
+	if source!=cfg.values and id=="wind":label="Wind on bullets"
 	var holder:=PanelContainer.new()
 	var idle:=Look.box(Color.TRANSPARENT,12,Color(1,1,1,.07),0,1)
 	var lit:=Look.box(Color(1,1,1,.055),12,Color(1,1,1,.2),0,1)
 	for s in [idle,lit]:s.content_margin_top=3;s.content_margin_bottom=4
 	holder.add_theme_stylebox_override("panel",idle)
 	holder.mouse_filter=MOUSE_FILTER_PASS
+	if source!=cfg.values:holder.tooltip_text=RULE_HELP.get(id,"")
 	holder.mouse_entered.connect(func():
 		holder.add_theme_stylebox_override("panel",lit)
 		describe(id,label))

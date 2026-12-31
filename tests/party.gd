@@ -1,7 +1,7 @@
 extends SceneTree
 # Several full copies of the game practise, start, play and return together.
 # Start one with -- --host --seats=5 and the others with -- --name=Two and so on.
-# --mode=0..5 and --map=0..3 on the host set the room up.
+# --mode=0..6 and --map=0..3 on the host set the room up.
 # --switch=3 on every copy: the host changes to that map during warm-up.
 # --season=1 on the host starts in the snow, --turn=1 on every copy changes to it.
 var g

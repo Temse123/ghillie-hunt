@@ -31,7 +31,7 @@ func setup()->void:
 				aligned+=1)
 	s.closed.connect(func(why):
 		print("closed ",why)
-		quit(0 if fixtures==6 else 1))
+		quit(0 if fixtures==7 else 1))
 	if server:
 		var r=R.DEFAULT.merged({"warmup":false},true)
 		r.protect=0
@@ -52,9 +52,9 @@ func frame()->void:
 		quit(1);return
 	if s.stage=="lobby" and s.people.size()==2:
 		if field and is_instance_valid(field):field.queue_free();field=null
-		if fixtures>=6:
+		if fixtures>=7:
 			if ran==0:return
-			if aligned!=5:
+			if aligned!=6:
 				printerr("FAIL guest shoulder shots ",aligned)
 				quit(1);return
 			print("PASS ",fixtures," matches, ",received," shot events, ",aligned," guest shoulder shots")

@@ -72,7 +72,7 @@ func run()->void:
 	g.cfg.values.view=0
 	s=g.session;s.port=port
 	s.effect.connect(func(kind,data):events.append([kind,data]))
-	var r:Dictionary=g.R.DEFAULT.duplicate();r.hour=11.;r.protect=0;r.respawn=2.
+	var r:Dictionary=g.R.DEFAULT.duplicate();r.hour=11.;r.protect=0;r.respawn=2.;r.mode=0;r.limit=7
 	check(r.warmup,"warm-up is on by default")
 	assert(s.host("Host","",r,[0,0,-1],false,true)==OK)
 	check(await until(func():return in_warm(s)),"hosting opens the map for practice")
@@ -187,7 +187,7 @@ func run()->void:
 	check(await until(func():return in_match(s) and in_match(b) and in_match(c),9000),"the team match starts")
 	check([s,b,c].all(func(q):return pawn(q).team==s.people[q.local_id].team and pawn(q).team>0),"with the chosen sides")
 	# The other modes start cleanly from warm-up.
-	for mode in [1,3,4,5,0]:
+	for mode in [1,3,4,5,6,0]:
 		s.back_lobby()
 		if !await until(func():return in_warm(s) and in_warm(b) and in_warm(c)):check(false,"back for mode "+str(mode));break
 		next=s.rules.duplicate();next.mode=mode;next.limit=g.R.LIMITS[mode];next.map=2;s.set_rules(next);await frames(10)

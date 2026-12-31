@@ -119,7 +119,7 @@ func server(args:PackedStringArray)->void:
 		var value:=arg.get_slice("=",1)
 		match arg.get_slice("=",0):
 			"--port":session.port=clampi(value.to_int(),1024,65535)
-			"--mode":rules.mode=clampi(value.to_int(),0,5);rules.limit=R.LIMITS[rules.mode]
+			"--mode":rules.mode=clampi(value.to_int(),0,R.MODES.size()-1);rules.limit=R.LIMITS[rules.mode]
 			"--map":rules.map=clampi(value.to_int(),0,R.MAPS.size()-1)
 			"--season":rules.season=clampi(value.to_int(),0,1)
 			"--size":rules.size=clampi(value.to_int(),0,R.SIZES.size()-1)
@@ -183,6 +183,8 @@ func load_world()->void:
 		apply_settings()
 		markers=Marks.new();field.add_child(markers)
 		markers.setup(field,session)
+		var signs=preload("res://scripts/world/signs.gd").new()
+		markers.add_child(signs);signs.setup(field,session)
 		if field.winter:
 			var tracks=preload("res://scripts/world/tracks.gd").new()
 			markers.add_child(tracks);tracks.setup(field,session)

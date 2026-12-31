@@ -40,6 +40,7 @@ func setup(g)->void:
 	game=g;mouse_filter=MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(radar)
+	add_child(preload("res://scripts/ui/field_notes.gd").new().setup(g))
 	radar.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 
