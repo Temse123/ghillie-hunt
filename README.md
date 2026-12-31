@@ -1,7 +1,5 @@
 # Ghillie Hunt 1.0
 
-**[Download the game for Windows (0.9.9, 234 MB)](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe)**. It is one file. Open it to play. Windows may warn that it is unsigned.
-
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
 ## The sniper update   ·   1.0
