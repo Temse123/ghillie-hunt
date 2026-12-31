@@ -420,7 +420,9 @@ func _input(e:InputEvent)->void:
 	if e.is_action_pressed("fire"):
 		if glasses:
 			if me and me.alive() and cam.scoped:glass.find_range(me)
-		else:edges|=H.FIRE
+		else:
+			edges|=H.FIRE
+			if me and me.alive() and me.magazine<=0 and me.reload<=0 and me.bolt<=0 and cam.dry():whisper("dry",me.eye_pos(),-10.)
 	if e.is_action_pressed("mark") and me and me.alive() and glasses and cam.scoped:glass.spot(me)
 	if e.is_action_pressed("throw"):edges|=H.THROW
 	for step in [["zero_up",25],["zero_down",-25]]:
@@ -517,6 +519,7 @@ func event(kind:String,a:Array)->void:
 		"stone":
 			tells.throw_stone(a)
 			whisper("stone_throw",a[1],-8.)
+			if a[0]==session.local_id:cam.toss()
 		"stone_land":whisper("stone_land",a[0],-2.)
 		"mark":
 			glass.note(a)

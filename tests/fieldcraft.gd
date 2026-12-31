@@ -68,7 +68,7 @@ func run()->void:
 	while !g.menu or g.menu.screen!="home":await process_frame
 	g.set_process_input(false);g.cfg.values.view=0;g.cfg.values.bullet_cam=false
 	s=g.session;s.port=port;listen(s)
-	var r:Dictionary=g.R.DEFAULT.merged({"warmup":false,"wind":2,"mode":2,"hour":7.6,"cycle":0,"protect":0},true)
+	var r:Dictionary=g.R.DEFAULT.merged({"warmup":false,"map":3,"wind":2,"mode":2,"hour":7.6,"cycle":0,"protect":0},true)
 	assert(s.host("Host","",r,[0,0,-1],false,true)==OK)
 	var a=seat("Ann");var b=seat("Ben")
 	for q in [a,b]:listen(q)
