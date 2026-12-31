@@ -31,7 +31,7 @@ static func mil(width:float,fov:float)->float:
 	return width*.5*tan(.001)/tan(deg_to_rad(fov)*.5)
 static func steps(px:float,k:float)->Array:
 	for pair in STEPS:
-		if pair[0]*px>=6.5*k:return pair
+		if pair[0]*px>=5.*k:return pair
 	return STEPS.back()
 
 func settle(dt:float)->void:
@@ -71,7 +71,7 @@ func reticle(on,c:Vector2,rad:float,k:float)->void:
 	var post:=rad*.68
 	for side in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
 		on.draw_line(c+side*gap,c+side*post,INK,fine,true)
-		on.draw_line(c+side*post,c+side*rad,INK,maxf(4.*k,fine*3.4),true)
+		on.draw_line(c+side*post,c+side*rad*.985,INK,maxf(4.*k,fine*3.4),true)
 		var across:Vector2=side.orthogonal()
 		var n:=1
 		while n*minor*px<post-3.:
@@ -91,6 +91,7 @@ func reticle(on,c:Vector2,rad:float,k:float)->void:
 		if y>post-6.*k:break
 		for i in range(1,row+4):
 			var x:=i*minor*2.*px
+			if x<26.*k:continue
 			if Vector2(x,y).length()>rad*.66:break
 			for s in [-1.,1.]:on.draw_circle(c+Vector2(x*s,y),1.35*k,Color(INK,.92),true,-1.,true)
 		row+=1

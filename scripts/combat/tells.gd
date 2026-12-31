@@ -24,7 +24,7 @@ func setup(g)->void:
 static func make_soft()->GradientTexture2D:
 	var t:=GradientTexture2D.new();var g:=Gradient.new()
 	g.offsets=PackedFloat32Array([0.,.35,1.])
-	g.colors=PackedColorArray([Color(1,1,1,.8),Color(1,1,1,.34),Color(1,1,1,0)])
+	g.colors=PackedColorArray([Color(1,1,1,.9),Color(1,1,1,.42),Color(1,1,1,0)])
 	t.gradient=g;t.fill=GradientTexture2D.FILL_RADIAL;t.fill_from=Vector2(.5,.5);t.fill_to=Vector2(1,.5)
 	t.width=64;t.height=64
 	return t
@@ -34,7 +34,7 @@ static func make_star()->Texture2D:
 	for y in 64:
 		for x in 64:
 			var p:=Vector2(x-31.5,y-31.5)/31.5
-			var core:=exp(-p.length_squared()*70.)+.35*exp(-p.length_squared()*14.)
+			var core:=exp(-p.length_squared()*26.)+.35*exp(-p.length_squared()*14.)
 			var streak:=.55*(exp(-absf(p.y)*34.)*exp(-absf(p.x)*3.4)+.6*exp(-absf(p.x)*34.)*exp(-absf(p.y)*4.6))
 			img.set_pixel(x,y,Color(1,1,1,clampf((core+streak)*(1.-smoothstep(.7,1.,p.length())),0.,1.)))
 	img.generate_mipmaps()
@@ -99,7 +99,7 @@ func _process(dt:float)->void:
 		var far:=eye.distance_to(s.position)
 		# The hands are never still, so neither is the flash.
 		var flicker:=.72+.28*sin(session.clock*11.+q.pid)*sin(session.clock*4.3)
-		s.scale=Vector3.ONE*(.10+far*.0085)*(.6+.4*a)
+		s.scale=Vector3.ONE*(.18+far*.025)/sqrt(maxf(1.,game.cam.power))*(.6+.4*a)
 		s.mesh.material.albedo_color=Color(1.,.95,.82,clampf(a*flicker,0.,1.))
 		s.show()
 	for i in range(puffs.size()-1,-1,-1):
@@ -110,7 +110,7 @@ func _process(dt:float)->void:
 		var t:float=p.age/p.life
 		p.node.position+=(p.vel*exp(-p.age*3.2)+p.wind*.5*minf(1.,p.age*1.6))*dt
 		p.node.scale=Vector3.ONE*lerpf(p.size*.35,p.size,1.-pow(1.-t,3.))
-		p.node.transparency=1.-(1.-t)*(1.-t)*smoothstep(0.,.05,t+.01)
+		p.node.transparency=1.-pow(1.-t,1.3)*smoothstep(0.,.05,t+.01)
 
 func _physics_process(dt:float)->void:
 	if stones.flying.is_empty():return
@@ -131,22 +131,22 @@ func shot(a:Array)->void:
 	var wet:bool=int(session.rules.weather)==2 and !field.winter
 	if wet:return
 	var gust:Vector3=a[5] if a.size()>5 else Vector3.ZERO
-	var tone:=Color(.94,.96,1.,.62) if snow else Color(.62,.54,.42,.46)
+	var tone:=Color(.97,.98,1.,.95) if snow else Color(.72,.63,.48,.8)
 	var rng:=RandomNumberGenerator.new();rng.seed=a[4]
 	var share:=1.-smoothstep(.45,.8,low)
-	for i in 9:
+	for i in 14:
 		var out:=line*rng.randf_range(.9,2.3)+Vector3(rng.randf_range(-.4,.4),0.,rng.randf_range(-.4,.4))
 		var at:=Vector3(from.x+out.x,0.,from.z+out.z);at.y=field.floor_at(at.x,at.z)+.06
 		var quad:=QuadMesh.new();quad.size=Vector2.ONE
 		var m:=StandardMaterial3D.new()
 		m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED;m.billboard_keep_scale=true
 		m.albedo_texture=soft;m.albedo_color=Color(tone,tone.a*(.55+.45*share));m.roughness=1.;m.shading_mode=BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		m.proximity_fade_enabled=true;m.proximity_fade_distance=.25
+		m.proximity_fade_enabled=true;m.proximity_fade_distance=.5
 		quad.material=m
 		var node:=F.instance(self,quad,at)
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.transparency=1.
-		puffs.append({"node":node,"age":-rng.randf()*.05,"life":rng.randf_range(.9,1.7),"size":rng.randf_range(.55,1.15)*(1.2 if snow else 1.),"vel":line*rng.randf_range(.6,2.2)+Vector3(rng.randf_range(-.7,.7),rng.randf_range(.4,1.3),rng.randf_range(-.7,.7)),"wind":gust})
+		puffs.append({"node":node,"age":-rng.randf()*.05,"life":rng.randf_range(.9,1.7),"size":rng.randf_range(.7,1.4)*(1.2 if snow else 1.),"vel":line*rng.randf_range(.6,2.2)+Vector3(rng.randf_range(-.7,.7),rng.randf_range(.8,2.4),rng.randf_range(-.7,.7)),"wind":gust})
 
 func throw_stone(a:Array)->void:
 	var s:=stones.launch(a[0],a[1],a[2])
