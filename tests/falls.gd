@@ -51,11 +51,12 @@ func drop(at:Vector3,posture:float,velocity:Vector3,gun:int,height:float=1.1,lif
 func run()->void:
 	g=load("res://scenes/range.tscn").instantiate();g.probing=true;root.add_child(g)
 	while !g.menu or g.menu.screen!="home":await process_frame
+	await g.open_field()
 	var flat:=ground("flat");var hill:=ground("slope");var pool:=ground("water")
 	var looking:=OS.get_cmdline_user_args().has("--look")
 	if arg("tag",""):print("TAG ",arg("tag",""))
 	if looking:
-		g.menu.open_loadout();g.menu.panel("");g.set_process(false);g.hud.hide();g.studio.hide();g.keylight.hide()
+		g.menu.open_loadout();g.menu.panel("");g.set_process(false);g.hud.hide();g.studio.hide()
 		g.field.plants.grass.set_shader_parameter("preview",false)
 	if OS.get_cmdline_user_args().has("--crowd"):await crowd(flat);return
 	var list:=[["standing",flat,0.,Vector3.ZERO,0,0.,1.05],["heavy rifle",flat,0.,Vector3.ZERO,2,0.,1.05],["head",flat,0.,Vector3.ZERO,1,0.,1.6],["legs",flat,0.,Vector3.ZERO,1,0.,.4],["crouched",flat,1.,Vector3.ZERO,0,0.,.8],["prone",flat,2.,Vector3.ZERO,0,0.,.8],["running",flat,0.,Vector3(0,0,-6.),0,0.,1.05],["jumping",flat,0.,Vector3(0,2.,-5.),0,.8,1.05],["slope",hill,0.,Vector3.ZERO,0,0.,1.05],["water",pool,0.,Vector3.ZERO,0,0.,1.05]]

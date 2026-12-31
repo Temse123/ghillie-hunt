@@ -36,7 +36,7 @@ func routes(land,hills:Array,from:Vector2)->Dictionary:
 		out[at]=far if path.size() else INF
 	return out
 func run()->void:
-	for map in R.MAPS.size():
+	for map in R.MAPS:
 		var r:=R.DEFAULT.duplicate()
 		r.map=map
 		var land:=L.new()

@@ -1,7 +1,7 @@
 extends SceneTree
 # Take the picture and the layout that the Maps tab shows for one map. Needs a
 # window, not --headless. Import the project again afterwards.
-# Options after --: --map=N (from 0) --out=folder (resources/maps when left out)
+# Options after --: --out=folder (resources/maps when left out)
 # --layout redraws the layout alone.
 # --spot="x,z,up,x,z,up,view,hour;…" saves trial pictures from those spots only.
 const Plan=preload("res://scripts/ui/radar.gd")
@@ -41,7 +41,8 @@ func run()->void:
 	root.add_child(g)
 	g.set_process_input(false)
 	while !g.menu or g.menu.screen!="home":await process_frame
-	var map:=int(arg("map","0"))
+	await g.open_field()
+	var map:=int(arg("map","3"))
 	var out:=arg("out","res://resources/maps")
 	# --season=1 takes the pictures of the snow map.
 	var season:=int(arg("season","0"))
@@ -50,7 +51,7 @@ func run()->void:
 	root.borderless=true;root.size=Vector2i(1600,900)
 	root.position=DisplayServer.screen_get_position(root.current_screen)
 	g.cfg.preset(3);g.cfg.values.cap=0;g.apply_settings()
-	g.menu.panel("");g.menu.hide();g.hud.hide();g.set_process(false);g.studio.hide();g.keylight.hide()
+	g.menu.panel("");g.menu.hide();g.hud.hide();g.set_process(false);g.studio.hide()
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	g.field.plants.grass.set_shader_parameter("preview",false)
 	g.cam.keep_aspect=Camera3D.KEEP_WIDTH

@@ -73,10 +73,11 @@ func run()->void:
 	g=load("res://scenes/range.tscn").instantiate()
 	root.add_child(g)
 	while !g.menu or g.menu.screen!="home":await process_frame
+	await g.open_field()
 	root.borderless=true;root.size=Vector2i(2560,1440)
 	root.position=DisplayServer.screen_get_position(root.current_screen)
 	g.cfg.preset(int(arg("preset","2")));g.cfg.values.cap=0;g.apply_settings()
-	g.menu.panel("");g.menu.hide();g.set_process(false);g.studio.hide();g.keylight.hide()
+	g.menu.panel("");g.menu.hide();g.set_process(false);g.studio.hide()
 	g.cam.keep_aspect=Camera3D.KEEP_WIDTH
 	Engine.max_fps=0
 	var f=g.field

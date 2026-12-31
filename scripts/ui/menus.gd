@@ -19,7 +19,10 @@ var screen:String="loading"
 var last:String=""
 var from_page:String="home"
 var maps_from:String="home"
-var viewed:int=0
+# The picture behind every page outside a match.
+const TITLE=preload("res://resources/menu/title.webp")
+var shot:TextureRect
+var about:Label
 var rules:=R.DEFAULT.duplicate()
 var page:int=0
 var pane:VBoxContainer
@@ -84,6 +87,11 @@ func init(g)->void:
 	var bar:=Look.box(Color(1,1,1,.05),0);bar.content_margin_left=2;bar.content_margin_right=2
 	theme.set_stylebox("scroll","VScrollBar",bar)
 	for id in ["grabber","grabber_highlight","grabber_pressed"]:theme.set_stylebox(id,"VScrollBar",Look.box(Color(1,1,1,.26 if id=="grabber" else .5),0))
+	shot=TextureRect.new()
+	shot.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;shot.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	shot.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;shot.mouse_filter=MOUSE_FILTER_IGNORE
+	get_parent().add_child(shot);get_parent().move_child(shot,get_index())
+	shot.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	game.session.stage_changed.connect(sync_stage)
 	game.session.lobby_changed.connect(refresh_lobby)
 	game.session.closed.connect(func(reason):
@@ -101,6 +109,8 @@ func panel(kind:String,dark:bool=true)->void:
 		remove_child(child)
 		child.queue_free()
 	visible=kind!=""
+	shot.visible=visible and game.session.stage!="field" and !game.benchmark
+	shot.texture=Atlas.photo(int(R.winter(game.session.rules))) if kind=="loading" and game.session.active else TITLE
 	mouse_filter=Control.MOUSE_FILTER_STOP if visible else Control.MOUSE_FILTER_IGNORE
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if visible or game.probing else Input.MOUSE_MODE_CAPTURED
 	game.on_menu(kind)
@@ -266,7 +276,7 @@ func top_bar(active:String,label:String="")->void:
 		badge.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		badge.custom_minimum_size=Vector2(34,34);h.add_child(badge)
 		h.add_child(Control.new())
-		for pair in [["home","Play",home],["loadout","Loadout",open_loadout],["maps","Maps",open_maps],["settings","Settings",open_settings]]:
+		for pair in [["home","Home",home],["loadout","Loadout",open_loadout],["maps","Maps",open_maps],["settings","Settings",open_settings]]:
 			var b:=btn(h,pair[1],go.bind(pair[2]) if active!=pair[0] else func():pass)
 			b.add_theme_font_size_override("font_size",21)
 			var on:bool=active==pair[0]
@@ -287,21 +297,34 @@ func origin()->String:return screen if screen in ["paused","lobby"] else "home"
 func home(reason:String="")->void:
 	editing=false;greeted=false
 	panel("home",false)
-	top_bar("home")
-	var main:=side_stack(460,8)
-	text(main,"GHILLIE HUNT",104,TEXT,Look.BOLD)
-	text(main,"Find them before they find you.",19,DIM)
-	space(main,20)
-	entry(main,"Host match",host_menu)
-	entry(main,"Join match",join_menu)
-	entry(main,"Local servers",browser)
-	entry(main,"Quit",game.quit_game)
-	space(main,6)
-	alert(main);note.text=reason
-	var foot:=HBoxContainer.new()
+	var name_box:=stack(region(64,300),0,-10)
+	name_box.set_anchors_and_offsets_preset(PRESET_FULL_RECT);name_box.mouse_filter=MOUSE_FILTER_IGNORE
+	text(name_box,"GHILLIE HUNT",148,TEXT,Look.BOLD)
+	var mils:=Control.new();mils.custom_minimum_size=Vector2(0,26);mils.mouse_filter=MOUSE_FILTER_IGNORE
+	name_box.add_child(mils)
+	# The scale of a scope, with the point of aim in the accent colour.
+	mils.draw.connect(func():
+		mils.draw_rect(Rect2(4,12,660,2),Color(1,1,1,.5))
+		for i in 41:
+			var tall:=9. if i%10==0 else 6. if i%5==0 else 3.
+			mils.draw_rect(Rect2(3+i*16.5,13-tall,2,tall*2.),ACCENT if i==20 else Color(1,1,1,.6)))
+	space(name_box,12)
+	text(name_box,"Find them before they find you.",22,Color("d5dad5"))
+	var side:=region(-452,-92)
+	var list:=stack(side,380,2)
+	list.anchor_top=1;list.anchor_bottom=1;list.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	for v in [["Host match",host_menu,"Open a room for 2 to 16 friends."],["Join match",join_menu,"Enter a friend's address, or look on your own network."],["Loadout",open_loadout,"Choose your ghillie suit and rifle."],["Map",open_maps,"See the field in summer and in snow."],["Settings",open_settings,"Picture, sound, controls and camera."],["Quit",game.quit_game,"Leave the game."]]:
+		var b:=entry(list,v[0],v[1],false,36,56)
+		b.mouse_entered.connect(func():about.text=v[2])
+		b.mouse_exited.connect(func():about.text="")
+	var foot:=HBoxContainer.new();foot.add_theme_constant_override("separation",24)
 	inside(region(-52,-24),foot)
-	fill(caption(foot,"2 to 16 players"))
+	about=fill(text(foot,"",17,Color("d5dad5")))
+	caption(foot,str(cfg.values.name))
 	caption(foot,"Version "+str(ProjectSettings.get_setting("application/config/version")))
+	if reason:
+		var why:=stack(region(300,360),0);why.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		alert(why);note.text=reason
 func online()->void:home()
 
 func browser()->void:
@@ -351,6 +374,7 @@ func join_menu()->void:
 	alert(c)
 	var a:=actions()
 	btn(a,"Back",home)
+	btn(a,"Local servers",browser)
 	btn(a,"Connect",func():
 		var endpoint:=ip.text.strip_edges()
 		var number:int=port.text.to_int()
@@ -376,11 +400,9 @@ func host_menu()->void:
 	space(a,4)
 	var tip:=flow(text(a,R.HINT[rules.mode],16,DIM))
 	tip.custom_minimum_size=Vector2(330,48)
-	caption(a,"Map")
-	pick(a,R.MAPS,rules.map,func(i):rules.map=i,330)
-	caption(a,"Season")
+	caption(a,R.MAPS[R.MAP]+"   ·   season")
 	pick(a,R.SEASONS,rules.season,func(i):rules.season=i;host_menu(),330)
-	btn(a,"View maps",open_maps.bind("host"),false,38)
+	btn(a,"View the map",open_maps.bind("host"),false,38)
 	var m:=stack(columns,270,8)
 	space(m,66)
 	if !editing:
@@ -456,33 +478,32 @@ func leave_rules()->void:
 var viewed_season:=0
 func open_maps(from:String="home")->void:
 	maps_from=from
-	viewed=clampi(rules.map,0,R.MAPS.size()-1);viewed_season=int(R.winter(rules))
+	viewed_season=int(R.winter(rules))
 	maps()
 func maps()->void:
 	panel("maps")
 	top_bar("maps","" if maps_from=="home" else "Maps")
 	var cols:=body(32)
 	var list:=scroll(cols,206,0,8)
-	for i in R.MAPS.size():card(list,i)
+	for i in R.SEASONS.size():card(list,i)
 	var main:=fill(stack(cols,0,10))
-	heading(main,"",R.place({"map":viewed,"season":viewed_season}))
-	image(main,Atlas.photo(viewed,viewed_season)).size_flags_vertical=Control.SIZE_EXPAND_FILL
-	var about:=flow(text(main,Atlas.about(viewed,viewed_season),18,TEXT))
+	heading(main,"",R.place({"season":viewed_season}))
+	image(main,Atlas.photo(viewed_season)).size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var about:=flow(text(main,Atlas.about(viewed_season),18,TEXT))
 	about.custom_minimum_size=Vector2(400,76)
 	var side:=stack(cols,300,7)
-	pick(side,R.SEASONS,viewed_season,func(i):viewed_season=i;maps(),300)
 	caption(side,"Layout   ·   north is up",ACCENT)
-	var plan:=image(side,Atlas.layout(viewed,viewed_season))
+	var plan:=image(side,Atlas.layout(viewed_season))
 	plan.custom_minimum_size=Vector2(300,300)
 	if plan.texture:plan.draw.connect(func():
 		for t in [1,2]:
-			var at:Vector2=(R.bases({"map":viewed,"size":0})[t]/R.SIZES[0]*.5+Vector2.ONE*.5)*plan.size
+			var at:Vector2=(R.bases({"map":R.MAP,"size":0})[t]/R.SIZES[0]*.5+Vector2.ONE*.5)*plan.size
 			plan.draw_rect(Rect2(at-Vector2(6,6),Vector2(12,12)),R.COLORS[t],false,2.5))
 	space(side,2)
 	var key:=GridContainer.new();key.columns=2
 	key.add_theme_constant_override("h_separation",16);key.add_theme_constant_override("v_separation",3)
 	side.add_child(key)
-	for pair in [["Woods",Radar.GROVE_SNOW if viewed_season else Radar.GROVE],["Paths",Radar.PATH],["Water",Radar.WATER],["Buildings",Radar.HUT],["Border",Radar.BORDER],["Blue start",R.COLORS[1]],["Amber start",R.COLORS[2]]]+([["Towers",Radar.LOOKOUT],["Flowers",Radar.BLOOM]] if viewed==3 else []):
+	for pair in [["Woods",Radar.GROVE_SNOW if viewed_season else Radar.GROVE],["Paths",Radar.PATH],["Water",Radar.WATER],["Buildings",Radar.HUT],["Border",Radar.BORDER],["Blue start",R.COLORS[1]],["Amber start",R.COLORS[2]]]+[["Towers",Radar.LOOKOUT],["Flowers",Radar.BLOOM]]:
 		var line:=row(key,9);line.custom_minimum_size.x=142
 		var chip:=Panel.new();chip.custom_minimum_size=Vector2(14,14);chip.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		var base:bool=pair[0].ends_with("start")
@@ -495,7 +516,7 @@ func maps()->void:
 	var a:=actions()
 	btn(a,"Back",leave_maps)
 	btn(a,("Host on " if maps_from=="home" else "Use ")+"this map",func():
-		rules.map=viewed;rules.season=viewed_season
+		rules.season=viewed_season
 		host_menu(),true)
 func leave_maps()->void:
 	if maps_from=="host":host_menu()
@@ -509,16 +530,16 @@ func image(parent:Control,tex:Texture2D)->TextureRect:
 	parent.add_child(t)
 	return t
 func card(parent:Control,i:int)->void:
-	var on:=viewed==i
-	var b:=btn(parent,"",func():viewed=i;maps(),false,110)
-	var t:=image(b,Atlas.photo(i,viewed_season))
+	var on:=viewed_season==i
+	var b:=btn(parent,"",func():viewed_season=i;maps(),false,110)
+	var t:=image(b,Atlas.photo(i))
 	t.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var name_bar:=PanelContainer.new()
 	name_bar.add_theme_stylebox_override("panel",Look.box(Color(.02,.027,.023,.72),10,ACCENT,3 if on else 0))
 	name_bar.mouse_filter=MOUSE_FILTER_IGNORE
 	b.add_child(name_bar);name_bar.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 	name_bar.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	text(name_bar,R.MAPS[i],19,TEXT,Look.HEAD)
+	text(name_bar,R.SEASONS[i],19,TEXT,Look.HEAD)
 	var frame:=Panel.new()
 	frame.add_theme_stylebox_override("panel",Look.rim(Color.TRANSPARENT,ACCENT if on else Color(1,1,1,.6),2))
 	frame.mouse_filter=MOUSE_FILTER_IGNORE
@@ -743,6 +764,9 @@ func open_loadout()->void:
 	loadout()
 func loadout()->void:
 	panel("loadout",false)
+	var view:=TextureRect.new()
+	view.texture=game.stage.get_texture();view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;view.mouse_filter=MOUSE_FILTER_IGNORE
+	add_child(view);view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	top_bar("loadout","" if from_page=="home" else "Loadout")
 	var c:=side_stack(430,8)
 	caption(c,"Ghillie suit   ·   "+("Strand" if K.strand(preview_gear[0]) else "Leaf"))
@@ -939,11 +963,11 @@ func sync_stage()->void:
 const TIPS=["Every step can be heard. Crouch to be quiet, crawl to be silent.","A snap past your ear means the shot was meant for you. Get down before you look.","Startled birds give away whoever startled them.","Working the bolt is loud up close. Cycle it from cover.","Shoot, then move. The report points straight at you.","Match your suit to the ground you will lie on.","Hold your breath before a long shot, not during it."]
 func loading()->void:
 	panel("loading")
-	backdrop([[0.,1.],[1.,1.]],Vector2.RIGHT)
+	backdrop([[0.,.35],[.5,.1],[1.,.92]],Vector2.DOWN)
 	var s=game.session
 	var c:=stack(region(-216,-60),0,2)
 	(c as Control).set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	heading(c,R.MODES[s.rules.mode] if s.active else "Preparing the forest",R.place(s.rules) if s.active else "Ghillie Hunt",84)
+	heading(c,R.MODES[s.rules.mode] if s.active else "Preparing the field",R.place(s.rules) if s.active else "Ghillie Hunt",84)
 	text(c,TIPS.pick_random(),20,Color("cdd3ce"))
 	var line:=region(-34,-31)
 	load_meter=ProgressBar.new()

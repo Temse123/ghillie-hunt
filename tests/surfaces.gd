@@ -11,9 +11,9 @@ func expect(good:bool,what:String)->void:
 	if !good:failures+=1;printerr("FAIL ",what)
 func run()->void:
 	var audio=Sound.new();root.add_child(audio)
-	for map in 4:
+	for season in 2:
 		var f=Land.new();root.add_child(f)
-		await f.build(R.DEFAULT.merged({"map":map,"size":0,"season":map%2},true),true)
+		await f.build(R.DEFAULT.merged({"size":0,"season":season},true),true)
 		audio.land=f
 		await physics_frame;await physics_frame
 		var space:PhysicsDirectSpaceState3D=f.get_world_3d().direct_space_state
@@ -34,7 +34,7 @@ func run()->void:
 			if cls=="SphereShape3D":mixed+=int(kind not in ["stone","water"])
 			if cls=="CylinderShape3D":mixed+=int(kind not in ["wood","water"])
 			if cls in ["HeightMapShape3D","ConcavePolygonShape3D"]:by_shape[kind]=by_shape.get(kind,0)+1
-		print("map ",map," winter ",f.winter," echoes ",places," hits ",hits," of which terrain ",by_shape)
+		print("season ",season," winter ",f.winter," echoes ",places," hits ",hits," of which terrain ",by_shape)
 		expect(hits.get("wood",0)>0,"no wood");expect(places.size()>1,"one echo everywhere")
 		if f.winter:expect(places.has("snow") and hits.has("snow_hit"),"snow is dry")
 		audio.land=null;f.queue_free();await process_frame

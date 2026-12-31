@@ -7,7 +7,7 @@ func run()->void:
 	var only:=-1
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):only=int(a.get_slice("=",1))
-	for map in R.MAPS.size():
+	for map in R.MAPS:
 		if only>=0 and map!=only:continue
 		for size in 3:
 			var land=load("res://scripts/world/valley.gd").new();root.add_child(land)

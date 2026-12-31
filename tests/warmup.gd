@@ -176,12 +176,12 @@ func run()->void:
 	for info in s.people.values():sides[info.team]+=1
 	check(sides[0]==0 and absi(sides[1]-sides[2])==1,"a team mode sorts people into sides")
 	check(s.players.values().all(func(p):return p.team==0),"warm-up itself stays free for all")
-	next=s.rules.duplicate();next.map=1
+	next=s.rules.duplicate();next.season=1
 	s.set_rules(next)
 	await frames(2)
-	next=s.rules.duplicate();next.map=2
+	next=s.rules.duplicate();next.season=0;next.size=1
 	s.set_rules(next)
-	check(await until(func():return in_warm(s) and in_warm(b) and in_warm(c),30000) and g.field.map==2 and b.rules.map==2,"changing the map twice in a row ends on the last one")
+	check(await until(func():return in_warm(s) and in_warm(b) and in_warm(c),30000) and g.field.radius==g.R.SIZES[1] and !g.field.winter and b.rules.size==1,"changing the map twice in a row ends on the last one")
 	await picture("other-map")
 	s.start()
 	check(await until(func():return in_match(s) and in_match(b) and in_match(c),9000),"the team match starts")
@@ -190,7 +190,7 @@ func run()->void:
 	for mode in [1,3,4,5,6,0]:
 		s.back_lobby()
 		if !await until(func():return in_warm(s) and in_warm(b) and in_warm(c)):check(false,"back for mode "+str(mode));break
-		next=s.rules.duplicate();next.mode=mode;next.limit=g.R.LIMITS[mode];next.map=2;s.set_rules(next);await frames(10)
+		next=s.rules.duplicate();next.mode=mode;next.limit=g.R.LIMITS[mode];s.set_rules(next);await frames(10)
 		s.start()
 		var began:=await until(func():return in_match(s) and in_match(b) and in_match(c),9000)
 		await frames(40)

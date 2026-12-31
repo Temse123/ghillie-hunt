@@ -25,8 +25,11 @@ var preview_body
 var preview_gun
 var studio:Node3D
 var heading:float=0
+var stage:SubViewport
+var stage_cam:Camera3D
 var closing:bool=false
-var keylight:OmniLight3D
+# Set to look at the field without a match, for the benchmark and the picture tools.
+var showing:bool=false
 var display_gun:bool=false
 var display_gear:Array=[]
 var scoped:bool=false
@@ -85,12 +88,9 @@ func _ready()->void:
 	sound=preload("res://scripts/audio/sound.gd").new()
 	add_child(sound)
 	get_tree().auto_accept_quit=false
-	studio=Node3D.new();add_child(studio)
-	keylight=OmniLight3D.new();add_child(keylight)
-	keylight.omni_range=4.8;keylight.light_color=Color("ffebcd");keylight.light_energy=2.45
+	open_stage()
 	preview_body=Body.new();studio.add_child(preview_body)
 	preview_gun=Gun.new();studio.add_child(preview_gun)
-	studio.hide()
 	var layer:=CanvasLayer.new()
 	add_child(layer)
 	scope.game=self
@@ -102,9 +102,8 @@ func _ready()->void:
 	session.effect.connect(event)
 	discovery.changed.connect(menu.refresh_servers)
 	add_child(bullet);bullet.setup(self)
-	menu.loading()
 	apply_settings()
-	await build_land(R.DEFAULT,true)
+	# No map is in memory yet. The first one loads when a match is opened or joined.
 	menu.home()
 	if args.has("--benchmark"):begin_benchmark()
 
@@ -127,7 +126,6 @@ func server(args:PackedStringArray)->void:
 		match arg.get_slice("=",0):
 			"--port":session.port=clampi(value.to_int(),1024,65535)
 			"--mode":rules.mode=clampi(value.to_int(),0,R.MODES.size()-1);rules.limit=R.LIMITS[rules.mode];rules.respawn=R.RESPAWN[rules.mode]
-			"--map":rules.map=clampi(value.to_int(),0,R.MAPS.size()-1)
 			"--season":rules.season=clampi(value.to_int(),0,1)
 			"--size":rules.size=clampi(value.to_int(),0,R.SIZES.size()-1)
 			"--max":rules.max=clampi(value.to_int(),2,16)
@@ -163,7 +161,6 @@ func clear_land()->void:
 		field.queue_free()
 		field=null
 	markers=null;tells=null
-	if !dedicated:studio.hide()
 
 func build_land(r:Dictionary,visible_world:bool)->void:
 	clear_land()
@@ -240,8 +237,6 @@ func strip()->void:
 func to_lobby()->void:
 	strip()
 	clock.settings(cfg.values,0)
-	if !field or !field.built:
-		await build_land(R.DEFAULT,true)
 
 func return_home()->void:
 	to_lobby()
@@ -255,17 +250,13 @@ func on_menu(kind:String)->void:
 	if kind!="":
 		cam.scope(false);scoped=false
 		cam.weapon.hide()
-	keylight.visible=kind in ["home","loadout"]
-	if field and field.plants:
-		field.plants.grass.set_shader_parameter("preview",keylight.visible)
-	studio.visible=kind in ["home","loadout","lobby","online","join","host","browse","connecting"] and !benchmark and session.stage!="field"
-	if kind=="home" or (studio.visible and kind!="loadout" and display_gear.is_empty()):preview(cfg.kit(),false)
+	stage.render_target_update_mode=SubViewport.UPDATE_ALWAYS if kind=="loadout" else SubViewport.UPDATE_DISABLED
 	if kind=="":cam.focused=-1
 
 func preview(gear:Array,rifle:bool)->void:
 	var skin:int=gear[0]
 	var wrap:int=skin if gear[2]<0 else gear[2]
-	if rifle!=display_gun or menu.screen=="home":heading=0.0
+	if rifle!=display_gun:heading=0.0
 	display_gear=gear.duplicate()
 	display_gun=rifle
 	preview_gun.visible=rifle;preview_body.visible=!rifle
@@ -281,27 +272,42 @@ func choose(gear:Array)->void:
 	if !probing:cfg.save()
 	if session.active:session.outfit(gear)
 
-func showroom(dt:float)->void:
-	cam.weapon.hide()
-	cam.keep_aspect=Camera3D.KEEP_HEIGHT
-	cam.fov=44
-	var z:=0.0
-	var x:=.65
-	var y:float=field.floor_at(x,z)
+# A small room of its own for the hunter and the rifle on the loadout page, so it
+# needs no map and looks the same before and during a match.
+func open_stage()->void:
+	stage=SubViewport.new();add_child(stage)
+	stage.own_world_3d=true;stage.transparent_bg=true
+	stage.msaa_3d=Viewport.MSAA_4X
+	stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	var air:=WorldEnvironment.new();air.environment=Environment.new()
+	air.environment.background_mode=Environment.BG_COLOR;air.environment.background_color=Color(.03,.035,.03,0)
+	air.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	air.environment.ambient_light_color=Color("b9c6cf");air.environment.ambient_light_energy=.42
+	air.environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	stage.add_child(air)
+	for v in [[Vector3(-38,-42,0),"ffe9cc",1.55,true],[Vector3(-14,152,0),"cfe0f2",.9,false]]:
+		var lamp:=DirectionalLight3D.new();lamp.rotation_degrees=v[0]
+		lamp.light_color=Color(v[1]);lamp.light_energy=v[2];lamp.shadow_enabled=v[3]
+		stage.add_child(lamp)
+	stage_cam=Camera3D.new();stage.add_child(stage_cam)
+	stage_cam.fov=44;stage_cam.near=.05;stage_cam.current=true
+	studio=Node3D.new();stage.add_child(studio)
+
+func showroom()->void:
+	var area:Vector2=Vector2(get_window().size).max(Vector2(64,64))
+	if stage.size!=Vector2i(area):stage.size=Vector2i(area)
 	var depth:=3.25 if !display_gun else 3.04
-	var aspect:=get_viewport().get_visible_rect().size.aspect()
-	var side:float=depth*tan(deg_to_rad(cam.fov*.5))*aspect*.365
-	cam.position=Vector3(x-side,y+1.24,z+depth)
-	cam.rotation=Vector3(-.073,0,0)
-	keylight.position=Vector3(x-1.2,y+2.65,z+1.8)
-	studio.position=Vector3(x,y+(.99 if display_gun else .02),z)
+	var side:float=depth*tan(deg_to_rad(stage_cam.fov*.5))*area.aspect()*.365
+	stage_cam.position=Vector3(-side,1.24,depth)
+	stage_cam.rotation=Vector3(-.073,0,0)
+	studio.position=Vector3(0,.99 if display_gun else .02,0)
 	if display_gun:
 		studio.rotation=Vector3(.09,heading-.17,.14)
 		studio.scale=Vector3.ONE*1.03
 	else:
 		studio.scale=Vector3.ONE
 		studio.rotation=Vector3(0,PI-.51+heading,0)
-		preview_body.pose(dt,0,0,-.21,false,false,true,0)
+		preview_body.pose(get_process_delta_time(),0,0,-.21,false,false,true,0)
 
 func magnification()->int:return cam.LEVELS[cam.zoom]
 func watched():
@@ -588,13 +594,23 @@ func call_match()->void:
 	heard_second=second
 
 func _process(dt:float)->void:
-	if closing or dedicated or !field or !field.built or !menu:return
+	if closing or dedicated or !menu:return
+	if menu.screen=="loadout":showroom()
+	# Menus stand on a picture. The world is neither drawn nor run behind them.
+	var outside:bool=benchmark or showing or session.stage=="field"
+	if get_viewport().disable_3d==outside:get_viewport().disable_3d=!outside
+	if field:
+		field.visible=outside
+		field.process_mode=Node.PROCESS_MODE_INHERIT if outside or session.stage=="loading" else Node.PROCESS_MODE_DISABLED
+	if !outside or !field or !field.built:
+		sound.update(dt,Vector3.ZERO,.8,0,null,null)
+		return
 	shot_pending-=dt
 	var hour:float=7.55
 	var actor=null
 	if benchmark:
 		bench_frame(dt)
-	elif session.stage=="field" and session.match_state and menu.screen!="loadout":
+	elif session.stage=="field" and session.match_state:
 		hour=session.match_state.day
 		actor=watched()
 		if actor:
@@ -610,7 +626,6 @@ func _process(dt:float)->void:
 			sound.hear(dt,session.players,actor,cam.position,field)
 			call_match()
 			hud.score_visible=Input.is_action_pressed("scores")
-	else:showroom(dt)
 	var facing:=Vector2(cam.rotation.y,cam.rotation.x)
 	if cfg.values.blur>0:
 		var spin:=Vector2(angle_difference(last_rotation.x,facing.x),last_rotation.y-facing.y)
@@ -623,8 +638,16 @@ func _process(dt:float)->void:
 	field.atmosphere(actor.visual if actor else Vector3(0,-100,0),clock.weather,dt)
 	sound.update(dt,cam.position,clock.daylight,clock.weather,actor,field)
 
+func open_field(r:Dictionary=R.DEFAULT)->void:
+	showing=true
+	if !field or !field.built or field.winter!=R.winter(r) or field.radius!=R.radius(r):await build_land(r,true)
+
 func begin_benchmark()->void:
-	if benchmark or session.active or !field or !field.built:return
+	if benchmark or session.active:return
+	menu.loading()
+	await open_field()
+	showing=false
+	if session.active or menu.screen!="loading":return
 	benchmark=true
 	sample_ms.clear()
 	bench_time=0;bench_cpu=0;bench_gpu=0;bench_draw=0

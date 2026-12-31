@@ -36,7 +36,7 @@ func stage()->void:
 	g.menu.open_loadout();g.menu.panel("")
 	g.set_process(false)
 	g.hud.hide()
-	g.studio.show();g.keylight.hide()
+	g.studio.show()
 	g.field.plants.grass.set_shader_parameter("preview",false)
 	g.cam.keep_aspect=Camera3D.KEEP_HEIGHT
 func outdoors(list:Array)->void:

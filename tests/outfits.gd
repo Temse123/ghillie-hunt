@@ -13,11 +13,12 @@ func run()->void:
 	g=load("res://scenes/range.tscn").instantiate()
 	root.add_child(g)
 	while !g.menu or g.menu.screen!="home":await process_frame
+	await g.open_field()
 	g.menu.open_loadout()
 	g.menu.panel("")
 	g.set_process(false)
 	g.sound.shutdown()
-	g.studio.show();g.keylight.hide()
+	g.studio.show()
 	g.cam.keep_aspect=Camera3D.KEEP_HEIGHT
 	var field=g.field
 	field.plants.grass.set_shader_parameter("preview",false)

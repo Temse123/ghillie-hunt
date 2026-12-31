@@ -16,7 +16,7 @@ func opt(id:String,other:int)->int:
 	return other
 func _initialize()->void:run.call_deferred()
 func run()->void:
-	for map in 4:
+	for map in [3]:
 		if opt("map",map)!=map:continue
 		for size in 3:
 			if opt("size",size)!=size:continue

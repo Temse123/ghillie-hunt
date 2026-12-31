@@ -15,7 +15,7 @@ func check(ok:bool,what:String)->void:
 	if !ok:printerr("WINTER FAIL ",what);bad+=1
 func facts(season:int)->Array:
 	var f=Land.new();root.add_child(f)
-	var r:=R.DEFAULT.merged({"map":int(arg("map","0")),"size":int(arg("size","0")),"season":season},true)
+	var r:=R.DEFAULT.merged({"map":int(arg("map","3")),"size":int(arg("size","0")),"season":season},true)
 	await f.build(r,true)
 	check(f.winter==(season==1),"season is set")
 	var shapes:=[]
@@ -40,7 +40,7 @@ func facts(season:int)->Array:
 	f.queue_free();await process_frame
 	return [out,steps]
 func run()->void:
-	check(R.place({"map":2})=="Map#3" and R.place({"map":0,"season":1})=="Map#1 Snow","names")
+	check(R.place({"season":0})=="Map#4" and R.place({"season":1})=="Map#4 Snow","names")
 	var summer:Array=await facts(0)
 	var winter:Array=await facts(1)
 	for i in summer[0].size():check(summer[0][i]==winter[0][i],["heights","cover","solids","grass","walls","spawns","plants"][i]+" match")

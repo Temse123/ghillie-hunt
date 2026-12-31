@@ -39,7 +39,7 @@ func run()->void:
 	root.add_child(g)
 	while g.menu.screen!="home":await process_frame
 	physics_frame.connect(tick)
-	var maps:=arg("maps","0,1").split(",")
+	var maps:=arg("maps","3").split(",")
 	var total:=int(arg("rounds","6"))
 	for n in total:
 		if n%3==0:

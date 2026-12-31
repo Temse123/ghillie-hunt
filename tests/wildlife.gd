@@ -42,7 +42,7 @@ func arg(id:String,other:int)->int:
 	return other
 func run()->void:
 	var rules:=R.DEFAULT.duplicate()
-	rules.map=arg("map",0);rules.size=arg("size",0);rules.season=arg("season",0)
+	rules.map=arg("map",3);rules.size=arg("size",0);rules.season=arg("season",0)
 	var land=Land.new();root.add_child(land)
 	await land.build(rules,false)
 	var f=land.fauna

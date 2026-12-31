@@ -13,7 +13,7 @@ func _initialize()->void:
 	while Time.get_ticks_msec()<stop:
 		var script:GDScript=ResourceLoader.load("res://scripts/world/valley.gd","",ResourceLoader.CACHE_MODE_IGNORE)
 		var f=script.new()
-		f.radius=preload("res://resources/rules.gd").radius(rules);f.map=n%3
+		f.radius=preload("res://resources/rules.gd").radius(rules);f.map=3
 		f.HALF=168;f.GRID=337
 		f.survey()
 		if !cold:f.rehearse()

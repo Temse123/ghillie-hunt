@@ -19,13 +19,14 @@ func run()->void:
 	g=load("res://scenes/range.tscn").instantiate()
 	root.add_child(g)
 	while !g.menu or g.menu.screen!="home":await process_frame
+	await g.open_field()
 	var ultra:=OS.get_cmdline_user_args().has("--ultra")
 	g.cfg.preset(4 if ultra else 3)
 	g.apply_settings()
 	if ultra:await frame(40)
 	g.menu.panel("")
 	g.set_process(false)
-	g.studio.hide();g.keylight.hide()
+	g.studio.hide()
 	g.cam.keep_aspect=Camera3D.KEEP_WIDTH
 	var field=g.field
 	field.plants.grass.set_shader_parameter("preview",false)

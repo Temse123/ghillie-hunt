@@ -11,11 +11,12 @@ func run()->void:
 	g=load("res://scenes/range.tscn").instantiate()
 	root.add_child(g)
 	while !g.menu or g.menu.screen!="home":await process_frame
+	await g.open_field()
 	root.borderless=true;root.size=Vector2i(1920,1080)
 	root.position=DisplayServer.screen_get_position(root.current_screen)
 	g.cfg.preset(int(arg("preset","2")));g.cfg.values.cap=0;g.cfg.values.grain=0.;g.cfg.values.fog=false;g.apply_settings()
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED);Engine.max_fps=0
-	g.menu.panel("");g.menu.hide();g.hud.hide();g.set_process(false);g.studio.hide();g.keylight.hide()
+	g.menu.panel("");g.menu.hide();g.hud.hide();g.set_process(false);g.studio.hide()
 	g.cam.keep_aspect=Camera3D.KEEP_WIDTH;g.cam.fov=85.
 	var f=g.field
 	for a in f.fauna.beasts:a.view.visible=false

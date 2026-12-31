@@ -18,7 +18,7 @@ func run()->void:
 	verify(R.diameters()==["256 m","368 m","512 m"],"host menu sizes")
 	for size in R.SIZES.size():
 		r.size=size
-		for biome in R.MAPS.size():
+		for biome in R.MAPS:
 			r.map=biome
 			var land:=L.new()
 			root.add_child(land)

@@ -86,10 +86,11 @@ func run()->void:
 	g=load("res://scenes/range.tscn").instantiate();g.probing=true
 	root.add_child(g)
 	while !g.menu or g.menu.screen!="home":await process_frame
+	await g.open_field()
 	g.cfg.values.bullet_cam=true;g.cfg.values.view=0
 	if arg("res",""):g.cfg.values.resolution=int(arg("res","4"));g.cfg.values.display=1;g.cfg.apply_display()
 	s=g.session;s.port=int(arg("port","31947"))
-	var r:Dictionary=g.R.DEFAULT.merged({"warmup":false},true);r.hour=float(arg("hour","10"));r.cycle=0;r.protect=0;r.respawn=2.;r.limit=99;r.wind=0;r.map=int(arg("map","0"));r.size=int(arg("size","0"))
+	var r:Dictionary=g.R.DEFAULT.merged({"warmup":false},true);r.hour=float(arg("hour","10"));r.cycle=0;r.protect=0;r.respawn=2.;r.limit=99;r.wind=0;r.map=int(arg("map","3"));r.size=int(arg("size","0"))
 	assert(s.host("Scout","",r,[int(arg("suit","0")),0,-1],false,true)==OK)
 	s.start()
 	await until(func():return s.stage=="field" and s.me() and g.menu.screen=="",90000)

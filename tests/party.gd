@@ -30,7 +30,7 @@ func run()->void:
 	g.set_process_input(false)
 	var s=g.session;s.port=int(arg("port","31995"))
 	if hosting:
-		var r:Dictionary=g.R.DEFAULT.duplicate();r.hour=11;r.minutes=1;r.mode=int(arg("mode","0"));r.map=int(arg("map","0"));r.season=int(arg("season","0"))
+		var r:Dictionary=g.R.DEFAULT.duplicate();r.hour=11;r.minutes=1;r.mode=int(arg("mode","0"));r.map=int(arg("map","3"));r.season=int(arg("season","0"))
 		assert(s.host(who,"",r,[1,0,-1],false,true)==OK)
 	else:
 		await create_timer(1.5).timeout
