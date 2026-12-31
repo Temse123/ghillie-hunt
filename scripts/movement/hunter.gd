@@ -1,0 +1,275 @@
+class_name Hunter
+extends CharacterBody3D
+const Gear=preload("res://resources/kit.gd")
+const Limits=preload("res://resources/rules.gd")
+const DT=1.0/60.0
+const HEIGHT=[1.86,1.28,0.67]
+const EYE=[1.65,1.09,0.51]
+const SPRINT=1
+const JUMP=2
+const SLIDE=4
+const ADS=8
+const FIRE=16
+const LOAD=32
+const BREATH=64
+var pid:int
+var callsign:String
+var team:int=0
+@export var suit:int=0
+@export var wrap:int=0
+@export var gun:int=0
+var life:int=0
+var hp:int=1
+var score:int=0
+var falls:int=0
+var out:bool=false
+var respawn:float=0
+var protection:float=0
+var magazine:int=5
+var bolt:float=0
+var reload:float=0
+var since_shot:float=99
+var since_spawn:float=0
+var danger:float=0
+var yaw:float=0
+var pitch:float=0
+var stance:int=0
+# The body travels between stances: 0 upright, 1 crouched, 2 flat. Eye, hull
+# and speed all follow it, so what others see is what a shot can hit.
+var posture:float=0
+var sliding:float=0
+var slide_lock:float=0
+var air:bool=true
+var running:bool=false
+var aiming:bool=false
+var energy:float=1
+var breath:float=1
+var steady:bool=false
+var last_jump:bool=false
+var command:int=0
+var queued:Array=[]
+var credit:float=2
+var latest:int=0
+var buffer:Array=[]
+var last_seen:int=0
+var previous:Vector3
+var visual:Vector3
+var facing:float=0
+var elevation:float=0
+var correction:Vector3
+var remote_goal:Vector3
+var target_velocity:Vector3
+var remote_age:float=0
+var history:Array=[]
+var mesh_body:Node3D
+var changing:bool=false
+var hull:CollisionShape3D
+var capsule:CapsuleShape3D
+var ceiling:=PhysicsShapeQueryParameters3D.new()
+var clearance:=SphereShape3D.new()
+
+func _ready()->void:
+	hull=$Hull
+	capsule=hull.shape.duplicate()
+	hull.shape=capsule
+	clearance.radius=0.315
+	ceiling.shape=clearance
+	ceiling.collision_mask=1
+
+func alive()->bool:
+	return hp>0 and !out
+
+func full_hp(r:Dictionary)->int:return r.infect_hp if r.mode==4 and team==2 else 1
+func full(r:Dictionary)->int:
+	return r.mag if r.mag>0 else Gear.rifles[gun].capacity
+
+func set_stance(next:int,check:bool=true)->void:
+	if stance==next:return
+	if check and next<stance:
+		var h:float=HEIGHT[stance]-0.29
+		while h<HEIGHT[next]:
+			ceiling.transform=Transform3D(Basis.IDENTITY,position+Vector3.UP*minf(h,HEIGHT[next]-.32))
+			if !get_world_3d().direct_space_state.intersect_shape(ceiling,1).is_empty():return
+			h+=.24
+	stance=next
+
+static func between(steps:Array,at:float)->float:
+	var i:=clampi(floori(at),0,1)
+	return lerpf(steps[i],steps[i+1],smoothstep(0.,1.,at-i))
+func settle(to:float)->void:
+	if to==posture:return
+	posture=to
+	capsule.height=between(HEIGHT,posture)
+	hull.position.y=capsule.height*.5
+# About a third of a second to kneel, half to lie down, a little more to get up.
+func shift_body()->void:
+	var rate:=1./.30
+	if maxf(posture,stance)>1. and (posture>1. or stance>posture and posture>=1.):rate=1./.50 if stance>posture else 1./.64
+	if sliding>0:rate=1./.13
+	settle(move_toward(posture,stance,rate*DT))
+func eye_height()->float:return between(EYE,posture)
+
+func deploy(pos:Vector3,r:Dictionary)->void:
+	life+=1
+	position=pos
+	visual=pos
+	previous=pos
+	remote_goal=pos
+	correction=Vector3.ZERO
+	velocity=Vector3.ZERO
+	yaw=atan2(pos.x,pos.z)
+	facing=yaw
+	pitch=0
+	air=true
+	since_spawn=0
+	protection=r.protect
+	hp=full_hp(r)
+	out=false
+	danger=0
+	bolt=0
+	reload=0
+	respawn=0
+	since_shot=99
+	sliding=0
+	slide_lock=0
+	set_stance(0,false)
+	settle(0.)
+	magazine=full(r)
+	energy=1
+	breath=1
+	collision_layer=2
+	queued.clear()
+	buffer.clear()
+	history.clear()
+	latest=command
+	last_jump=false
+	credit=2
+
+func eye_pos()->Vector3:
+	return position+Vector3.UP*eye_height()
+func aim_dir()->Vector3:
+	return -Basis.from_euler(Vector3(pitch,yaw,0)).z
+
+# A shoulder shot can include the point beneath the reticle. Launch from the
+# simulated eye after movement, keeping real cover, travel time and drop.
+func shot_dir(cmd:PackedFloat32Array)->Vector3:
+	var front:=aim_dir()
+	if cmd.size()!=11:return front
+	var to_target:=Vector3(cmd[8],cmd[9],cmd[10])-eye_pos()
+	if to_target.dot(front)<.035 or to_target.length_squared()>1200.*1200.:return front
+	return to_target.normalized()
+
+# Eight core fields: sequence, life, strafe, forward, yaw, pitch, stance, buttons.
+func move(cmd:PackedFloat32Array,r:Dictionary)->void:
+	command=int(cmd[0])
+	var old_yaw:=yaw
+	yaw=cmd[4]
+	pitch=cmd[5]
+	var bits:=int(cmd[7])
+	aiming=(bits&ADS)!=0
+	var jump:bool=(bits&JUMP)!=0
+	var axes:=Basis(Vector3.UP,yaw)
+	var wish:=axes*Vector3(cmd[2],0,-cmd[3]).limit_length()
+	var planar:=Vector3(velocity.x,0,velocity.z)
+	var speed:=planar.length()
+	sliding=maxf(0,sliding-DT)
+	slide_lock=maxf(0,slide_lock-DT)
+	if !air and (bits&SLIDE) and slide_lock<=0 and speed>5 and !aiming:
+		sliding=r.slide_time
+		slide_lock=sliding+.48
+		planar=planar.normalized()*9.1
+	var can_jump:bool=jump and (r.hopping or !last_jump)
+	if !air and can_jump:
+		set_stance(0)
+		if stance==0 and posture<=1.:
+			velocity.y=5.65
+			air=true
+			sliding=0
+			if r.hopping and wish.length_squared()>0:
+				planar=(planar+wish*.6).limit_length(8.9)
+	last_jump=jump
+	set_stance(1 if sliding>0 else stance if air else int(cmd[6]))
+	shift_body()
+	running=(bits&SPRINT)!=0 and !aiming and stance==0 and posture<.4 and energy>.025 and wish.length_squared()>.1
+	if r.stamina>0:
+		energy=clampf(energy+(-DT/r.stamina if running else DT*.18),0,1)
+	steady=aiming and (bits&BREATH)!=0 and breath>.05
+	breath=clampf(breath+(-DT*.25 if steady else DT*.13),0,1)
+	var goal:float=(7.05 if running else between([4.72,2.38,1.16],posture))*(.54 if aiming else 1.0)*Gear.rifles[gun].weight
+	if team==2 and r.mode==4:goal*=r.infect_speed
+	if sliding>0:
+		planar=planar.lerp(wish*speed,.026)*exp(-r.slide_drag*DT)
+	elif air:
+		var gain:=minf(maxf(0,goal-planar.dot(wish)),r.air*DT)
+		planar=(planar+wish*gain).limit_length(9.1)
+	else:
+		# On the ground, keep the lateral axis aligned through turns. A/D
+		# reversals brake the opposing component before applying normal acceleration.
+		if absf(cmd[2])>.01 and r.get("aligned_strafe",false):
+			planar=planar.rotated(Vector3.UP,angle_difference(old_yaw,yaw))
+			var lateral:=planar.dot(axes.x)
+			if lateral*cmd[2]<0.:planar-=axes.x*lateral
+		if wish.length_squared()<.01:planar*=exp(-r.drag*DT)
+		planar=planar.move_toward(wish*goal,(r.accel if wish.length_squared()>.01 else r.brake)*DT)
+	velocity=Vector3(planar.x,velocity.y-19.0*DT,planar.z)
+	move_and_slide()
+	air=!is_on_floor()
+	var p2:=Limits.within(r,Vector2(position.x,position.z))
+	position.x=p2.x
+	position.z=p2.y
+	if position.y < -40:position.y=16
+
+func predict(cmd:PackedFloat32Array,r:Dictionary)->void:
+	previous=position
+	buffer.append(cmd)
+	if buffer.size()>120:buffer.pop_front()
+	move(cmd,r)
+
+func packet()->PackedFloat32Array:
+	return PackedFloat32Array([life,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture])
+
+func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
+	var fresh:=life!=int(a[0])
+	var old:=position
+	var prev_aim:=Vector2(yaw,pitch)
+	var was_alive:=alive()
+	life=int(a[0])
+	command=int(a[1])
+	position=Vector3(a[2],a[3],a[4])
+	velocity=Vector3(a[5],a[6],a[7])
+	yaw=a[8];pitch=a[9]
+	set_stance(int(a[10]),false)
+	settle(a[33])
+	sliding=a[11];slide_lock=a[12];air=bool(a[13]);running=bool(a[14]);aiming=bool(a[15])
+	energy=a[16];breath=a[17];last_jump=bool(a[18])
+	hp=int(a[19]);respawn=a[20];protection=a[21];magazine=int(a[22]);bolt=a[23];reload=a[24]
+	score=int(a[25]);falls=int(a[26]);team=int(a[27]);out=bool(a[28]);danger=a[29]
+	gun=int(a[30]);suit=int(a[31]);wrap=int(a[32])
+	collision_layer=2 if alive() else 0
+	remote_goal=position;target_velocity=velocity;remote_age=0
+	if fresh or !alive() or !was_alive:
+		buffer.clear()
+		correction=Vector3.ZERO
+		visual=position;previous=position;facing=yaw;elevation=pitch
+	elif own:
+		while !buffer.is_empty() and buffer[0][0]<=command:buffer.pop_front()
+		for cmd in buffer:move(cmd,r)
+		var e:=old-position
+		if e.length()<2:
+			previous-=e
+			correction=(correction+e).limit_length(.5)
+		else:
+			previous=position;correction=Vector3.ZERO
+		yaw=prev_aim.x;pitch=prev_aim.y
+
+func render_pose(delta:float,local:bool)->void:
+	if local:
+		correction*=exp(-18.0*delta)
+		visual=previous.lerp(position,Engine.get_physics_interpolation_fraction())+correction
+		facing=yaw;elevation=pitch
+	else:
+		remote_age=minf(.065,remote_age+delta)
+		var weight:=1.0-exp(-delta*23.0)
+		visual=visual.lerp(remote_goal+target_velocity*remote_age,weight)
+		facing=lerp_angle(facing,yaw,weight)
+		elevation=lerpf(elevation,pitch,weight)
