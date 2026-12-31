@@ -305,7 +305,7 @@ func begin_match()->void:
 		p.hp=0;p.collision_layer=0;p.queued.clear()
 	warm=false;plates=[]
 	flight.rounds.clear();last_cmds.clear()
-	match_state=new_match()
+	match_state=Match.new(rules,players,broadcast,deploy)
 	start_round()
 	before.clear()
 	for id in here():
@@ -348,7 +348,7 @@ func begin_level(config:Dictionary,practice:bool,number:int)->void:
 	rules=config;loaded=false;stage="loading";timeout=0
 	warm=practice;level=number;countdown=0;plates=[]
 	flight.rounds.clear();latest_snapshot.clear()
-	match_state=new_match()
+	match_state=Match.new(rules,players,broadcast,deploy)
 	if warm:match_state.phase="practice"
 	stage_changed.emit()
 	need_world.emit()
@@ -404,6 +404,7 @@ func check_loaded()->void:
 func start_round()->void:
 	flight.rounds.clear()
 	for id in people:players[id].out=!people[id].loaded
+	match_state.tell=tell_one
 	match_state.start()
 	for id in people:
 		if people[id].loaded:people[id].team=players[id].team
@@ -415,7 +416,7 @@ func enter_field(config:Dictionary,practice:bool,layout:Array)->void:
 	if !is_host:
 		rules=config
 		# This also moves people from warm-up into the match.
-		if warm!=practice or !match_state:match_state=new_match()
+		if warm!=practice or !match_state:match_state=Match.new(rules,players,broadcast,deploy)
 		if practice:match_state.phase="practice"
 		flight.rounds.clear();latest_snapshot.clear()
 	warm=practice;plates=layout;countdown=0
@@ -633,11 +634,7 @@ func herd(data:PackedByteArray)->void:
 func _physics_process(_dt:float)->void:
 	simulate()
 
-# Matches, and news that is meant for one player alone.
-func new_match():
-	var m=Match.new(rules,players,broadcast,deploy)
-	if is_host:m.tell=tell_one
-	return m
+# News that is meant for one player alone.
 func tell_one(id:int,kind:String,args:Array)->void:
 	if !people.has(id):return
 	if id==1:

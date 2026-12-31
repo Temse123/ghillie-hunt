@@ -183,11 +183,11 @@ func load_world()->void:
 		apply_settings()
 		markers=Marks.new();field.add_child(markers)
 		markers.setup(field,session)
-		var signs=preload("res://scripts/world/signs.gd").new()
-		markers.add_child(signs);signs.setup(field,session)
 		if field.winter:
 			var tracks=preload("res://scripts/world/tracks.gd").new()
 			markers.add_child(tracks);tracks.setup(field,session)
+		var signs=preload("res://scripts/world/signs.gd").new()
+		markers.add_child(signs);signs.setup(field,session)
 		hud.radar.bake(self);hud.clear()
 		cam.focused=-1
 		watched_id=0;controlled_life=-1
