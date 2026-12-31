@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.0.1 (test build)
+# Ghillie Hunt 1.0.2 (test build)
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,19 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.0.1 test build**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.1.exe) | The newest step toward 1.1. It may have bugs, and everyone in a match needs the same version. |
+| [**1.0.2 test build**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.2.exe) | The newest step toward 1.1. It may have bugs, and everyone in a match needs the same version. |
+| [1.0.1 test build](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.1.exe) | The step before it. |
 | [**0.9.9**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last regular version. |
 
 A new test build appears here after every few changes.
+
+## A real main menu, one map and a rifle with weight   ·   1.0.2 test build
+
+- **Main menu.** The game opens on a still picture from the field. Look closely. No map loads until you host or join.
+- **One map.** Map#4 is the only map now, in summer and snow. Map#1 to Map#3 are still in 0.9.9 and 1.0.1.
+- **The rifle in your hands.** It lags and settles when you turn or stop, and each rifle does so differently. Your hand works the bolt, and an empty rifle reloads differently from one with rounds left.
+- **Camera.** It dips when you land, leans in turns and moves with your steps. **Camera motion** in the settings turns that down or off. Rounds still go exactly where the scope points.
+- **Everyone needs 1.0.2.** Older versions cannot join a 1.0.2 room, or the other way round.
 
 ## Weight and danger   ·   1.0.1 test build
 
@@ -276,7 +285,7 @@ For a custom instance, run this in PowerShell from the game folder.
 & '.\Ghillie Hunt.exe' --headless -- --server --port=29836 --mode=1 --map=0 --season=0 --size=0 --max=12
 ```
 
-Mode IDs 0–5 follow the order above. Map IDs 0–3 select Map#1 to Map#4. Season 0 is summer and 1 is snow. Size IDs 0–2 select the 256 m, 368 m and 512 m widths. Optional arguments are `--online` to request the router port, `--lan`, `--local` for loopback only, `--warmup=0` for the menu lobby without practice, and `--password=...`. A command-line password can appear in local process lists. The dedicated server uses defaults for the remaining rules.
+Mode IDs 0–5 follow the order above. Season 0 is summer and 1 is snow. Size IDs 0–2 select the 256 m, 368 m and 512 m widths. Optional arguments are `--online` to request the router port, `--lan`, `--local` for loopback only, `--warmup=0` for the menu lobby without practice, and `--password=...`. A command-line password can appear in local process lists. The dedicated server uses defaults for the remaining rules.
 
 ## Project files
 
