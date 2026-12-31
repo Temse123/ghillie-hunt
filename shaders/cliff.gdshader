@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
+#include "res://shaders/snow.gdshaderinc"
 uniform sampler2D rock_d:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D rock_n:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D rock_arm:filter_linear_mipmap,repeat_enable;
@@ -38,6 +39,8 @@ void fragment(){
  vec3 felt=mix(vec3(.050,.074,.018),vec3(.105,.118,.034),fine)*(.55+1.5*dot(col,vec3(.4)));
  ALBEDO=mix(face,felt,moss*.88);
  NORMAL=normalize((VIEW_MATRIX*vec4(mix(nn,normalize(n+bump*.5),moss),0.)).xyz);
+ float ledge=snow*smoothstep(.30,.62,n.y+.42*(large-.5)+.24*(fine-.5));
+ ALBEDO=mix(mix(ALBEDO,vec3(dot(ALBEDO,vec3(.3,.59,.11)))*vec3(1.,1.02,1.06),.45*snow),snow_tone(fine),ledge);
  float cleft=smoothstep(.18,.55,texture(earth,vec2(along*.045,w.y*.06)).r);
  AO=arm.r*mix(.55,1.,cleft)*mix(.62,1.,smoothstep(0.,.16,COLOR.g));
  AO_LIGHT_AFFECT=.45;

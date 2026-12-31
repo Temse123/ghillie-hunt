@@ -68,6 +68,13 @@ func run()->void:
 		if Atlas.photo(i):check(Atlas.photo(i).get_image().has_mipmaps(),"mipmaps for "+R.MAPS[i])
 		await snap("map%d"%(i+1))
 		check(fits(),"fits the screen "+R.MAPS[i])
+	# The same maps in snow.
+	m.viewed_season=1
+	for i in n:
+		m.viewed=i;m.maps();await process_frame
+		check(words().has(R.MAPS[i]+" Snow") and words().has(Atlas.about(i,1)) and Atlas.about(i,1)!=Atlas.about(i),"snow text for "+R.MAPS[i])
+		check(Atlas.photo(i,1)!=null and Atlas.layout(i,1)!=null and Atlas.photo(i,1)!=Atlas.photo(i) and fits(),"snow pictures for "+R.MAPS[i])
+	m.viewed_season=0
 	check(Atlas.photo(99)==null and Atlas.about(99)=="" and Atlas.about(-1)=="","missing entries are empty")
 	m.escape()
 	check(m.screen=="home","Escape goes home")

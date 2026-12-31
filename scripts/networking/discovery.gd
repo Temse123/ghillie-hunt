@@ -30,7 +30,7 @@ func _process(delta:float)->void:
 			beacon.set_dest_address("255.255.255.255",PORT)
 		if next<=0:
 			next=1.8
-			beacon.put_packet(JSON.stringify([ID,session.port,session.rules.mode,session.rules.map,session.people.size()]).to_utf8_buffer())
+			beacon.put_packet(JSON.stringify([ID,session.port,session.rules.mode,session.rules.map,session.people.size(),int(R.winter(session.rules))]).to_utf8_buffer())
 	elif beacon:
 		beacon.close()
 		beacon=null
@@ -41,12 +41,12 @@ func _process(delta:float)->void:
 		var packet:=receiver.get_packet()
 		if packet.size()>96:continue
 		var info=JSON.parse_string(packet.get_string_from_utf8())
-		if !(info is Array) or info.size()!=5 or info[0]!=ID:continue
+		if !(info is Array) or info.size()!=6 or info[0]!=ID:continue
 		if !info.slice(1).all(func(n):return (n is float or n is int) and n>=0 and n<=65535):continue
-		if info[1]<1024 or info[2]>=6 or info[3]>=R.MAPS.size() or info[4]>16:continue
+		if info[1]<1024 or info[2]>=6 or info[3]>=R.MAPS.size() or info[4]>16 or info[5]>1:continue
 		var ip:=receiver.get_packet_ip()
 		var addr:=ip+":"+str(int(info[1]))
-		var title:String=R.MODES[int(info[2])]+"  /  "+R.MAPS[int(info[3])]
+		var title:String=R.MODES[int(info[2])]+"  /  "+R.place({"map":int(info[3]),"season":int(info[5])})
 		if !found.has(addr) or found[addr].count!=info[4] or found[addr].title!=title:dirty=true
 		found[addr]={"ip":ip,"title":title,"port":int(info[1]),"count":int(info[4]),"seen":now}
 	for addr in found.keys():

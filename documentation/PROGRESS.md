@@ -6,6 +6,16 @@ The previous Windows game was an Electron and Three.js build. Its movement sampl
 
 Godot 4.8 stable, Forward+, Vulkan, Jolt, fixed 60 Hz physics. The game uses native GDScript, procedural meshes, scanned materials and an animated glTF deer. Windows x64 release and debug templates are kept outside the project. No matchmaking account, web runtime or bots.
 
+## Snow 0.9.9
+
+rules.season is 0 for summer and 1 for snow. HuntRules.winter(), place() and weathers() read it. The season never touches geometry, colliders, spawns or cover: tests/winter.gd builds each map twice and compares them. valley.gd sets the global shader value "snow", and the outdoor shaders include snow.gdshaderinc. Suits and rifles share equipment.gdshader with buildings, so buildings, posts and bales use F.siding(), the same material with settle=1. A finish of F.SHELTERED keeps floors and furniture clear of snow.
+
+SkyClock.winter gives colder light and snowfall. Heavy snow is weather 2, without the wetness of rain. world/tracks.gd lays the footprints from the same motion that sound.gd uses. tools/snow_audio.mjs makes the snow steps and gives each one the energy of the summer sound it replaces. carry() is unchanged. There is no visible breath, because it would give away a hidden hunter.
+
+FieldPlan no longer calls Geometry2D from worker threads. They queued for it, and one path lookup took 18 µs instead of 0.8 µs.
+
+R.NET_REV is 99. tests/party.gd --turn=1 changes to snow during warm-up. tests/atlas.gd --season=1 takes the snow pictures.
+
 ## Map#4, border and Maps tab 0.9.8
 
 world/plan.gd holds Map#4 as data taken from a drawing: outline, woods, paths, buildings, towers, rises, bases and hills, in pixels of the drawing. FieldPlan.of(radius) scales it to the three sizes. Buildings and towers keep their real size. Everything that used to test length()<radius now asks land.beyond(x,z), the signed distance to the edge, and land.edge(angle,out) gives points on it. HuntRules.bases(), hills(), within() and reach() take the rules, because Map#4 has its own.

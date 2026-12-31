@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
 #include "res://shaders/relief.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 uniform sampler2D base_d:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D base_n:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D base_arm:filter_linear_mipmap,repeat_enable;
@@ -38,6 +39,15 @@ void fragment(){
  vec3 felt=vec3(.052,.074,.020)*(.55+cells*.95)*(.7+arm.r*.6);
  ALBEDO=mix(rind,felt,moss*.86)*(1.-.32*rain);
  NORMAL=normalize(mix(NORMAL,smooth_n,moss*.35));
+ if(snow>0.){
+  // On top of rocks, logs and boughs, and blown against one side of the trunks.
+  float top=smoothstep(.34,.66,skyward+.30*(cells-.85));
+  float blown=.62*smoothstep(.52,.90,dot(smooth_n,mat3(VIEW_MATRIX)*vec3(-.72,.1,-.68))+.42*(cells-.85));
+  float lie=max(top,boulder?0.:blown)*snow;
+  ALBEDO=mix(ALBEDO,vec3(dot(ALBEDO,vec3(.3,.59,.11)))*vec3(1.05,1.,.92),(boulder?.78:.45)*snow);
+  ALBEDO=mix(ALBEDO,snow_tone(cells*.55),lie);
+  NORMAL=normalize(mix(NORMAL,smooth_n,lie*.7));
+ }
  AO=arm.r*(.7+.30*smoothstep(-.1,.57,pos.y));
  AO_LIGHT_AFFECT=.55;
  ROUGHNESS=clamp(arm.g*(1.-rain*.42),.22,1.);

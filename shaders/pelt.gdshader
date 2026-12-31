@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back,diffuse_burley,specular_schlick_ggx;
 // Small game: vertex colour is the coat, alpha 1 fur, .8 feather, .5 bare skin.
+#include "res://shaders/snow.gdshaderinc"
 uniform float shell=0.;
 uniform float pile=.011;
 varying vec3 rest;
@@ -25,6 +26,8 @@ void fragment(){
  float blur_out=smoothstep(.4,1.4,length(fwidth(rest))*300.);
  hair=mix(hair,.5,blur_out);
  vec3 albedo=tone*(.62+.42*soft+.40*hair);
+ // Winter coat.
+ if(fur){albedo=mix(albedo,vec3(.50,.52,.55)*(.62+.30*soft+.30*hair),.84*snow);}
  if(shell>.001){
   if(!fur){discard;}
   ALPHA=step(shell,.25+.75*hair)*step(blur_out,.9);

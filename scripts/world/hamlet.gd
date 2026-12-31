@@ -25,7 +25,7 @@ func build(valley)->void:
 		elif i==0:hall(mid,b.z*2.,b.w*2.)
 		else:house(mid,b.z*2.,b.w*2.,i>=FieldPlan.FARM)
 		if land.visual:
-			var node:=F.instance(land.base,f.bake(F.fabric()),frame.origin)
+			var node:=F.instance(land.base,f.bake(F.siding()),frame.origin)
 			node.basis=frame.basis
 			node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 	bales()
@@ -131,6 +131,7 @@ func house(mid:Vector2,w:float,d:float,farm:bool)->void:
 		wall(a,b,-.5,high,[[z,1.15,pane[0],pane[1]]],color)
 	for sx in [-1.,1.]:
 		for sz in [-1.,1.]:see(Vector3(sx*x,high*.5-.2,sz*z),Vector3(.30,high+.5,.30),TIMBER.darkened(.3))
+	f.finish=F.SHELTERED
 	board(Vector3(0.,-.17,0.),Vector3(w-.3,.44,d-.3),Color("8a745a"))
 	if land.visual:
 		var n:=int((d-.3)/.28)
@@ -143,12 +144,15 @@ func house(mid:Vector2,w:float,d:float,farm:bool)->void:
 				if h[2]<.1:at=h[0]
 		land.doors.append([frame*Vector3(at-x,.1,side*(z-1.2)),frame*Vector3(at-x,0.,side*(z+2.2))])
 		board(Vector3(at-x,-.045,side*(z+.42)),Vector3(door-.1,.12,.95),Color("6d6a62"),Basis(Vector3.RIGHT,side*.10))
+	f.finish=1.
 	gable(w,d,high,ROOF if !farm else Color("55504a"))
+	f.finish=F.SHELTERED
 	if farm:
 		for p in [Vector3(-x+.8,.65,-z+.8),Vector3(x-.8,.65,z-.8)]:board(p,Vector3(1.1,1.2,1.1),Color("a08a4c"),Basis(Vector3.UP,.1))
 	else:
 		var corner:=Vector3(-signf(shift+.01)*(x-.55),0.,-z+.55)
 		board(corner+Vector3.UP*.45,Vector3(.8,.8,.8),Color("77634a"),Basis(Vector3.UP,.15))
+		f.finish=1.
 		if dice.randf()<.7:
 			var up:=high+minf(w,d)*.36
 			board(Vector3(w*.24,up-.1,-d*.12),Vector3(.62,1.7,.62),Color("6f655c"))
@@ -181,6 +185,7 @@ func hall(mid:Vector2,w:float,d:float)->void:
 			wall(a,b,bottom,roofline,holes,color)
 	for sx in [-1.,1.]:
 		for sz in [-1.,1.]:see(Vector3(sx*x,high*.5-.2,sz*z),Vector3(.36,high+.6,.36),Color("6b655a"))
+	f.finish=F.SHELTERED
 	board(Vector3(0.,-.17,0.),Vector3(w-.3,.44,d-.3),Color("8d8069"))
 	for p in [[Vector3(0.,0.,z-1.2),Vector3(0.,0.,z+2.2)],[Vector3(x-1.2,0.,z-(d-.2)*.32),Vector3(x+2.2,0.,z-(d-.2)*.32)],[Vector3(x-(w-.2)*.12,0.,-z+1.2),Vector3(x-(w-.2)*.12,0.,-z-2.2)]]:
 		land.doors.append([frame*p[0],frame*p[1]])
@@ -207,6 +212,7 @@ func hall(mid:Vector2,w:float,d:float)->void:
 	# Shelter inside from the windows opposite.
 	board(Vector3(w*.18,.55,z*.25),Vector3(1.7,1.,.8),Color("77634a"),Basis(Vector3.UP,.3))
 	board(Vector3(w*.2,story+.5,z*.2),Vector3(1.5,1.,.8),Color("77634a"),Basis(Vector3.UP,-.4))
+	f.finish=1.
 	board(Vector3(0.,high+.1,0.),Vector3(w+.7,.24,d+.7),Color("57524b"))
 	for side in 4:
 		var turn:=Basis(Vector3.UP,side*PI*.5)
@@ -214,6 +220,8 @@ func hall(mid:Vector2,w:float,d:float)->void:
 		see(turn*Vector3(0.,high+.32,reach),Vector3((w if side%2==0 else d)+.7,.34,.16),Color("6b655a"),turn)
 	for at in [Vector3(0.,high+.24,0.)]:
 		see(at,Vector3(4.9,.02,4.9),Color("8d8878"))
+		# The mark on the roof is kept clear of snow.
+		f.finish=F.SHELTERED
 		for sx in [-1.,1.]:see(at+Vector3(sx*1.05,.02,0.),Vector3(.62,.03,3.3),Color("d8412c"))
 		see(at+Vector3(0.,.02,0.),Vector3(1.6,.03,.62),Color("d8412c"))
 	for sx in [-1.,1.]:see(Vector3(sx*.42,2.88,z+.16),Vector3(.2,.86,.07),Color("d8412c"))
@@ -271,6 +279,7 @@ func tower(mid:Vector2)->void:
 	steps.append(frame*(Basis(Vector3.UP,(FLIGHTS-1)*PI*.5)*Vector3(reach,TOWER_HIGH,0.)))
 	steps.append(frame*Vector3(0.,TOWER_HIGH,0.))
 	land.climbs.append(steps)
+	f.finish=F.SHELTERED
 	# The deck covers everything but the strip over the last ramp.
 	var top:=TOWER_HIGH
 	var last:=Basis(Vector3.UP,(FLIGHTS-1)*PI*.5)
@@ -286,6 +295,7 @@ func tower(mid:Vector2)->void:
 	for k in 4:
 		var turn:=Basis(Vector3.UP,k*PI*.5)
 		var pitch:=.42
+		f.finish=1.
 		var half:=outer+.55
 		if land.visual:
 			for j in 9:
@@ -313,4 +323,4 @@ func bales()->void:
 		var key:=Vector2i(floori(mid.x/8),floori(mid.y/8))
 		if !land.cells.has(key):land.cells[key]=[]
 		land.cells[key].append(Vector3(mid.x,.9,mid.y))
-	if land.visual:land.vegetation.append(F.group(land.trees,straw.bake(F.fabric()),list))
+	if land.visual:land.vegetation.append(F.group(land.trees,straw.bake(F.siding()),list))

@@ -35,7 +35,7 @@ static func numerals(base:Font)->FontVariation:
 	f.opentype_features={TextServerManager.get_primary_interface().name_to_tag("tnum"):1}
 	return f
 # Capitals for headings and buttons. Map names keep the case they are given.
-static func caps(value:String)->String:return value.to_upper().replace("MAP#","Map#")
+static func caps(value:String)->String:return value.to_upper().replace("MAP#","Map#") if !value.contains("Map#") else value.to_upper().replace("MAP#","Map#").replace(" SNOW"," Snow")
 static func box(fill:Color,pad:int=14,edge:Color=Color.TRANSPARENT,left:int=0,bottom:int=0)->StyleBoxFlat:
 	var s:=StyleBoxFlat.new()
 	s.bg_color=fill

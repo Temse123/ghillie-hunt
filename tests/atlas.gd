@@ -43,7 +43,10 @@ func run()->void:
 	while !g.menu or g.menu.screen!="home":await process_frame
 	var map:=int(arg("map","0"))
 	var out:=arg("out","res://resources/maps")
-	if map!=g.field.map:await g.build_land(g.R.DEFAULT.merged({"map":map},true),true)
+	# --season=1 takes the pictures of the snow map.
+	var season:=int(arg("season","0"))
+	var tail:="-snow" if season else ""
+	if map!=g.field.map or season:await g.build_land(g.R.DEFAULT.merged({"map":map,"season":season},true),true)
 	root.borderless=true;root.size=Vector2i(1600,900)
 	root.position=DisplayServer.screen_get_position(root.current_screen)
 	g.cfg.preset(3);g.cfg.values.cap=0;g.apply_settings()
@@ -56,6 +59,6 @@ func run()->void:
 		var spots:=trial.split(";")
 		for i in spots.size():store(await shoot(Array(spots[i].split_floats(","))),"%s/map%d-trial%d.webp"%[out,map+1,i],.5)
 	else:
-		if !OS.get_cmdline_user_args().has("--layout"):store(await shoot(SPOTS[map]),"%s/map%d.webp"%[out,map+1],.35)
-		store(Plan.plan(g.field,896,true),"%s/map%d-layout.webp"%[out,map+1],.85)
+		if !OS.get_cmdline_user_args().has("--layout"):store(await shoot(SPOTS[map]),"%s/map%d%s.webp"%[out,map+1,tail],.35)
+		store(Plan.plan(g.field,896,true),"%s/map%d%s-layout.webp"%[out,map+1,tail],.85)
 	g.quit_game()

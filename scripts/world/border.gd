@@ -67,7 +67,7 @@ func build(land)->void:
 						if absf(r.y-minf(p.y,q.y))<.5:f.add("round",r,Vector3(.24,.20,.24),MARK if j%2 else Color("cfc7b2"))
 					f.finish=1.
 					last=r
-		var node:=F.instance(self,f.bake(F.fabric()),origin)
+		var node:=F.instance(self,f.bake(F.siding()),origin)
 		node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 
 # Foot of a post, or the water's surface with w set to one.

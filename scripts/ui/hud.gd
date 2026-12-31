@@ -427,7 +427,7 @@ func scoreboard(s,m,me,c:Vector2)->void:
 	var y:float=maxf(110.,c.y-(group.size()*row+170)*.5)
 	var head:Array=verdict(s,m,me) if over else ["WARM-UP" if s.warm else R.MODES[s.rules.mode].to_upper(),WHITE]
 	ink(Vector2(left,y),head[0],76 if over else 46,head[1],Look.BOLD)
-	ink(Vector2(right,y),"Lobby in %d"%ceili(m.left) if over else R.MAPS[s.rules.map],20,Look.DIM,Look.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
+	ink(Vector2(right,y),"Lobby in %d"%ceili(m.left) if over else R.place(s.rules),20,Look.DIM,Look.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
 	y+=30
 	ink(Vector2(left+2,y),m.result if over else "Tags do not count until the match starts." if s.warm else R.HINT[s.rules.mode],18,Look.DIM,Look.THIN)
 	y+=44

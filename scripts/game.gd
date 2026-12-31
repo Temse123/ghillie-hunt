@@ -121,6 +121,7 @@ func server(args:PackedStringArray)->void:
 			"--port":session.port=clampi(value.to_int(),1024,65535)
 			"--mode":rules.mode=clampi(value.to_int(),0,5);rules.limit=R.LIMITS[rules.mode]
 			"--map":rules.map=clampi(value.to_int(),0,R.MAPS.size()-1)
+			"--season":rules.season=clampi(value.to_int(),0,1)
 			"--size":rules.size=clampi(value.to_int(),0,R.SIZES.size()-1)
 			"--max":rules.max=clampi(value.to_int(),2,16)
 			"--lan":rules.public=true
@@ -164,6 +165,7 @@ func build_land(r:Dictionary,visible_world:bool)->void:
 	if token!=generation:return
 	field=Land.new()
 	add_child(field)
+	if clock:clock.winter=R.winter(r)
 	await field.build(r,visible_world)
 	if clock:clock.thin=.25 if r.map==3 else 1.;clock.last_hour=-8
 	if !dedicated and token==generation:
@@ -172,15 +174,18 @@ func build_land(r:Dictionary,visible_world:bool)->void:
 
 func load_world()->void:
 	var r:Dictionary=session.rules
-	if !field or !field.built or field.map!=r.map or field.radius!=R.radius(r):
+	if !field or !field.built or field.map!=r.map or field.winter!=R.winter(r) or field.radius!=R.radius(r):
 		await build_land(r,!dedicated)
 	r=session.rules
-	if session.stage!="loading" or !field or !field.built or field.map!=r.map or field.radius!=R.radius(r):return
+	if session.stage!="loading" or !field or !field.built or field.map!=r.map or field.winter!=R.winter(r) or field.radius!=R.radius(r):return
 	if !dedicated:
 		strip()
 		apply_settings()
 		markers=Marks.new();field.add_child(markers)
 		markers.setup(field,session)
+		if field.winter:
+			var tracks=preload("res://scripts/world/tracks.gd").new()
+			markers.add_child(tracks);tracks.setup(field,session)
 		hud.radar.bake(self);hud.clear()
 		cam.focused=-1
 		watched_id=0;controlled_life=-1

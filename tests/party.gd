@@ -1,7 +1,9 @@
 extends SceneTree
 # Several full copies of the game practise, start, play and return together.
 # Start one with -- --host --seats=5 and the others with -- --name=Two and so on.
+# --mode=0..5 and --map=0..3 on the host set the room up.
 # --switch=3 on every copy: the host changes to that map during warm-up.
+# --season=1 on the host starts in the snow, --turn=1 on every copy changes to it.
 var g
 var who:="Host"
 func _initialize()->void:run.call_deferred()
@@ -28,7 +30,7 @@ func run()->void:
 	g.set_process_input(false)
 	var s=g.session;s.port=int(arg("port","31995"))
 	if hosting:
-		var r:Dictionary=g.R.DEFAULT.duplicate();r.hour=11;r.minutes=1
+		var r:Dictionary=g.R.DEFAULT.duplicate();r.hour=11;r.minutes=1;r.mode=int(arg("mode","0"));r.map=int(arg("map","0"));r.season=int(arg("season","0"))
 		assert(s.host(who,"",r,[1,0,-1],false,true)==OK)
 	else:
 		await create_timer(1.5).timeout
@@ -39,12 +41,12 @@ func run()->void:
 	var other:=int(arg("switch","-1"))
 	if other>=0:
 		await create_timer(2.).timeout
-		if hosting:s.set_rules(s.rules.merged({"map":other},true))
-		if !await until("new map",func():return s.stage=="field" and s.warm and g.field and g.field.built and g.field.map==other and s.me() and s.me().alive(),60000):return
+		if hosting:s.set_rules(s.rules.merged({"map":other,"season":int(arg("turn","0"))},true))
+		if !await until("new map",func():return s.stage=="field" and s.warm and g.field and g.field.built and g.field.map==other and g.field.winter==(arg("turn","0")=="1") and s.me() and s.me().alive(),60000):return
 		await create_timer(2.).timeout
 		var feet:Vector3=s.me().position
 		assert(g.field.beyond(feet.x,feet.z)<0. and s.rules.map==other)
-		print("PARTY ",who," on ",g.R.MAPS[g.field.map]," layout ",hash(g.field.cover)," range ",is_instance_valid(g.targets))
+		print("PARTY ",who," on ",g.R.place(s.rules)," layout ",hash(g.field.cover)," range ",is_instance_valid(g.targets))
 		await picture("switched-"+who)
 	g.menu.resume()
 	g.edges=g.H.FIRE
@@ -66,6 +68,7 @@ func run()->void:
 		for a in s.players.values():
 			for b in s.players.values():
 				if a!=b:gap=minf(gap,a.position.distance_to(b.position))
+		print("PARTY mode ",g.R.MODES[s.rules.mode]," hill ",s.match_state.hill," zone ",s.match_state.zone," flags ",s.match_state.flags)
 		print("PARTY live with ",n,", closest start ",roundi(gap)," m")
 		await create_timer(2.).timeout
 		s.back_lobby()

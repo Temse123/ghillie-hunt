@@ -34,7 +34,9 @@ func build(valley)->void:
 			if pair[1].is_empty():continue
 			var growth:=F.bulk(self,land.plants.meshes[pair[0]],pair[1],pair[0]==4)
 			if pair[0] in [6,7]:growth.visibility_range_end=150.
-	for f in land.falls:cascade(f)
+	for f in land.falls:
+		cascade(f)
+		if land.winter:icicles(f)
 
 func near_fall(a:float)->float:
 	var best:=INF
@@ -212,6 +214,27 @@ func cascade(f:Vector4)->void:
 	var way:float=land.outward(a).angle()
 	mist(at,way)
 	splash(at,way)
+
+# Ice hangs from the ledges beside every fall.
+func icicles(f:Vector4)->void:
+	var dice:=RandomNumberGenerator.new();dice.seed=771+roundi(f.z*100.)
+	var ice:=F.new()
+	var middle:Vector2=land.edge(f.z,1.)
+	var origin:=Vector3(middle.x,f.w,middle.y)
+	for i in 74:
+		var side:=signf(dice.randf()-.5)*dice.randf_range(1.7,6.4)
+		var b:float=f.z+side/land.girth
+		var p:=face(b,dice.randf_range(.35,.97),reach(b))
+		var way:Vector2=land.outward(b)
+		var long:=dice.randf_range(.45,2.1)*(1.25-absf(side)*.1)
+		var wide:=long*dice.randf_range(.07,.12)
+		p-=Vector3(way.x,0.,way.y)*(.10+wide)
+		ice.add("cone",p-origin-Vector3.UP*long*.42,Vector3(wide,long,wide),Color(.62,.72,.80).lightened(dice.randf()*.2),Basis(Vector3.RIGHT,PI))
+	var glass:=StandardMaterial3D.new()
+	glass.vertex_color_use_as_albedo=true;glass.roughness=.14;glass.metallic_specular=.65
+	glass.backlight_enabled=true;glass.backlight=Color(.20,.26,.30)
+	var node:=F.instance(self,ice.bake(glass),origin)
+	node.visibility_range_end=170.;node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 
 static func fading(stops:Array)->GradientTexture1D:
 	var fade:=Gradient.new()

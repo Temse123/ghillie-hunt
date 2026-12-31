@@ -328,7 +328,7 @@ func set_rules(config:Dictionary)->void:
 	if !warm:
 		for id in people:players[id].team=people[id].team
 	if rules.warmup:
-		if !warm or old.map!=rules.map or old.size!=rules.size:open_warmup();return
+		if !warm or old.map!=rules.map or old.size!=rules.size or R.winter(old)!=R.winter(rules):open_warmup();return
 		if match_state:
 			match_state.rules=rules
 			if old.hour!=rules.hour:match_state.day=randf_range(0,24) if rules.hour==24 else float(rules.hour)

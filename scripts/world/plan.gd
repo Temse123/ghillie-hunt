@@ -57,7 +57,9 @@ var walk:=PackedVector2Array()
 var girth:float
 var corner:float
 var bloom:=PackedVector2Array()
-var tracks:Array[PackedVector2Array]=[]
+# Every stretch of path, from a to b.
+var track_a:=PackedVector2Array()
+var track_b:=PackedVector2Array()
 var woods_a:=PackedVector2Array()
 var woods_b:=PackedVector2Array()
 var rises:=PackedVector4Array()
@@ -66,6 +68,7 @@ var clumps:=PackedVector3Array()
 # Middle and half size of each building, towers last.
 var boxes:=PackedVector4Array()
 var towers:=PackedVector2Array()
+var yards:=PackedVector4Array()
 
 static func of(size:float)->FieldPlan:
 	if !made.has(size):made[size]=FieldPlan.new(size)
@@ -115,7 +118,7 @@ func _init(size:float)->void:
 			bent.append(list[i].lerp(list[i-1],.24));bent.append(list[i].lerp(list[i+1],.24))
 		bent.append(list[-1])
 		list=bent
-		tracks.append(list)
+		for i in list.size()-1:track_a.append(list[i]);track_b.append(list[i+1])
 	for strip in WOODS:
 		for i in strip.size()-1:woods_a.append(at(strip[i]));woods_b.append(at(strip[i+1]))
 	for r in RISES:
@@ -124,6 +127,9 @@ func _init(size:float)->void:
 	for p in PATCHES:
 		var mid:=at(Vector2(p.x,p.y))
 		clumps.append(Vector3(mid.x,mid.y,p.z*unit))
+	for y in YARDS:
+		var mid:=at(y[0])
+		yards.append(Vector4(mid.x,mid.y,y[1].x*unit,y[1].y*unit))
 	for h in HOUSES:
 		var mid:=at(h[0])
 		# Rooms keep a sensible size on the widest field.
@@ -133,21 +139,30 @@ func _init(size:float)->void:
 		var mid:=at(t)
 		towers.append(mid);boxes.append(Vector4(mid.x,mid.y,4.7,4.7))
 
+# The lists are read by many threads at once. Taking each one a single time per
+# call keeps the threads from waiting on its reference count.
 # Metres outside the edge of the field, negative inside.
 func beyond(p:Vector2)->float:
 	var most:=-INF
-	for i in normals.size():most=maxf(most,normals[i].dot(p)-offsets[i])
+	var face:=normals
+	var far:=offsets
+	for i in face.size():most=maxf(most,face[i].dot(p)-far[i])
 	if most>0.:
 		most=INF
-		for i in ring.size():most=minf(most,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,ring[i],ring[(i+1)%ring.size()])))
+		var line:=ring
+		var last:=line[-1]
+		for q in line:
+			most=minf(most,p.distance_squared_to(onto(p,last,q)))
+			last=q
 		most=sqrt(most)
 	return most-ROUND*unit
 
 func nearest(p:Vector2)->Vector2:
 	var best:=p
 	var gap:=INF
-	for i in ring.size():
-		var q:=Geometry2D.get_closest_point_to_segment(p,ring[i],ring[(i+1)%ring.size()])
+	var line:=ring
+	for i in line.size():
+		var q:=onto(p,line[i],line[(i+1)%line.size()])
 		var d:=p.distance_squared_to(q)
 		if d<gap:gap=d;best=q
 	return best
@@ -160,28 +175,38 @@ func within(p:Vector2)->Vector2:
 
 # The edge, by the same angle all round that a circle would use.
 func rim(a:float)->Vector2:
-	var f:=fposmod(a/TAU,1.)*walk.size()
-	var i:=mini(int(f),walk.size()-1)
-	return walk[i].lerp(walk[(i+1)%walk.size()],f-i)
+	var way:=walk
+	var f:=fposmod(a/TAU,1.)*way.size()
+	var i:=mini(int(f),way.size()-1)
+	return way[i].lerp(way[(i+1)%way.size()],f-i)
 func outward(a:float)->Vector2:
 	var p:=rim(a)
 	return (p-nearest(p)).normalized()
 
+# The engine has a helper for this, but threads queue up to use it.
+static func onto(p:Vector2,a:Vector2,b:Vector2)->Vector2:
+	var n:=b-a
+	return a+n*clampf(n.dot(p-a)/maxf(n.length_squared(),1e-12),0.,1.)
 static func to_line(p:Vector2,a:Vector2,b:Vector2)->float:
-	return p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))
+	return p.distance_to(onto(p,a,b))
 
 func trail(p:Vector2)->float:
 	# Bend the straight runs so they read as worn tracks.
 	var q:=p+Vector2(1.5*sin(p.y*.071)+.5*sin(p.y*.19),1.6*sin(p.x*.063+1.)+.5*sin(p.x*.17))
 	var best:=INF
-	for line in tracks:
-		for i in line.size()-1:best=minf(best,to_line(q,line[i],line[i+1]))
-	return best
+	var from:=track_a
+	var to:=track_b
+	for i in from.size():
+		var a:=from[i]
+		var n:=to[i]-a
+		best=minf(best,q.distance_squared_to(a+n*clampf(n.dot(q-a)/n.length_squared(),0.,1.)))
+	return sqrt(best)
 
 # Metres to the nearest wall, zero or less inside.
 func hut(p:Vector2)->float:
 	var best:=INF
-	for b in boxes:
+	var list:=boxes
+	for b in list:
 		var x:=absf(p.x-b.x)-b.z
 		var y:=absf(p.y-b.y)-b.w
 		best=minf(best,Vector2(maxf(x,0.),maxf(y,0.)).length()+minf(maxf(x,y),0.))
@@ -190,37 +215,43 @@ func hut(p:Vector2)->float:
 # One in the middle of the flowers, zero outside them.
 func flowers(p:Vector2)->float:
 	var gap:=INF
-	for i in bloom.size():gap=minf(gap,to_line(p,bloom[i],bloom[(i+1)%bloom.size()]))
-	if !Geometry2D.is_point_in_polygon(p,bloom):gap=-gap
+	var line:=bloom
+	for i in line.size():gap=minf(gap,to_line(p,line[i],line[(i+1)%line.size()]))
+	if !Geometry2D.is_point_in_polygon(p,line):gap=-gap
 	return smoothstep(-1.2,2.6,gap+1.3*sin(p.x*.23)*cos(p.y*.19))
 
 # How likely a tree is to stand: dense woods, patches, and a few in the open.
 func trees(p:Vector2)->float:
 	var ragged:=2.6*sin(p.x*.11+.7)*cos(p.y*.13)+1.3*sin(p.x*.31-p.y*.27)
 	var best:=INF
-	for i in woods_a.size():best=minf(best,to_line(p,woods_a[i],woods_b[i])-WOODS_REACH*unit)
+	var from:=woods_a
+	var to:=woods_b
+	for i in from.size():best=minf(best,to_line(p,from[i],to[i])-WOODS_REACH*unit)
 	# The strip between the woods and the cliffs is wooded as well.
 	var d:=beyond(p)
 	if d<=0. and best<-d+10.:best=minf(best,maxf(best-8.,-6.)) if d>-14. else best
 	var dense:=1.-smoothstep(-3.,3.5,best+ragged)
 	var patch:=0.
-	for c in clumps:patch=maxf(patch,1.-smoothstep(c.z-3.,c.z+2.5,p.distance_to(Vector2(c.x,c.y))+ragged*.6))
+	var groups:=clumps
+	for c in groups:patch=maxf(patch,1.-smoothstep(c.z-3.,c.z+2.5,p.distance_to(Vector2(c.x,c.y))+ragged*.6))
 	return maxf(maxf(dense,patch*.42),.011)
 
 func ground(p:Vector2)->float:
 	var h:=1.15*sin(p.x*.031+p.y*.017+.6)+.95*cos(p.y*.047-p.x*.012)+.40*sin(p.x*.083+p.y*.061)+.13*sin(p.x*.248-p.y*.18)
-	for i in rises.size():
-		var r:=rises[i]
+	var hills:=rises
+	var tall:=lifts
+	for i in hills.size():
+		var r:=hills[i]
 		var q:=Vector2((p.x-r.x)/r.z,(p.y-r.y)/r.w)
 		var e:=q.length_squared()
-		if e<7.:h+=lifts[i]*exp(-e)
+		if e<7.:h+=tall[i]*exp(-e)
 	return h
 # Level yards run smoothly into the slopes around them.
 func levelled(p:Vector2,h:float)->float:
-	for y in YARDS:
-		var mid:=at(y[0])
-		var x:float=absf(p.x-mid.x)-y[1].x*unit
-		var z:float=absf(p.y-mid.y)-y[1].y*unit
+	var level:=yards
+	for y in level:
+		var x:=absf(p.x-y.x)-y.z
+		var z:=absf(p.y-y.y)-y.w
 		var gap:=Vector2(maxf(x,0.),maxf(z,0.)).length()
 		if gap<14.:h=lerpf(.6+.10*sin(p.x*.2)*cos(p.y*.17),h,smoothstep(1.,14.,gap))
 	return h

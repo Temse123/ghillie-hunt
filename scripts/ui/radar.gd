@@ -5,6 +5,7 @@ const Look=preload("res://scripts/ui/look.gd")
 const GROUND=Color("2f352f")
 const WOODS=Color("222a23")
 const GROVE=Color("41663a")
+const GROVE_SNOW=Color("3a5148")
 const PATH=Color("8a836c")
 const WATER=Color("3d5b68")
 const HUT=Color("d8d5c4")
@@ -41,14 +42,17 @@ static func plan(f,n:int=448,fine:bool=false)->Image:
 	var half:=n*.5
 	var k:=n/448.
 	var image:=Image.create(n,n,false,Image.FORMAT_RGB8)
+	# Snow maps are drawn paler, still dark enough for the markers.
+	var earth:=Color("66747d") if f.winter else GROUND
+	var wood:=GROVE_SNOW if f.winter else GROVE
 	var thick:=closeness(f,n) if fine else null
 	for j in n:
 		for i in n:
 			var p:=(Vector2(i,j)/half-Vector2.ONE)*reach
 			var h:float=f.floor_at(p.x,p.y)
-			var col:=GROUND.lightened(clampf(.03+h*.012,0,.3))
-			if fine:col=col.lerp(GROVE,smoothstep(.25,1.,thick.get_pixel(i,j).r)*.85)
-			if f.plan:col=col.lerp(BLOOM,.62*f.blossom(p))
+			var col:=earth.lightened(clampf(.03+h*.012,0,.3))
+			if fine:col=col.lerp(wood,smoothstep(.25,1.,thick.get_pixel(i,j).r)*.85)
+			if f.plan:col=col.lerp(BLOOM,(.3 if f.winter else .62)*f.blossom(p))
 			if f.trail(p.x,p.y)<2:col=PATH
 			if h<f.pond_y and f.water_distance(p.x,p.y)<1.0:col=WATER
 			if fine:
@@ -182,7 +186,7 @@ func _draw()->void:
 		for point in [Vector2(0,-9),Vector2(6.4,7),Vector2(0,3.6),Vector2(-6.4,7)]:points.append(c+(point*pair[0]).rotated(a))
 		draw_colored_polygon(points,pair[1])
 	if big:
-		draw_string(Look.BOLD,frame.position+Vector2(0,-16),R.MAPS[s.rules.map],HORIZONTAL_ALIGNMENT_LEFT,-1,34,Look.TEXT)
+		draw_string(Look.BOLD,frame.position+Vector2(0,-16),R.place(s.rules),HORIZONTAL_ALIGNMENT_LEFT,-1,34,Look.TEXT)
 		draw_string(Look.HEAD,frame.position+Vector2(edge*2-300,-16),"%d m across"%int(extent*2),HORIZONTAL_ALIGNMENT_RIGHT,300,18,Look.DIM)
 	var north:=Vector2.UP.rotated(angle)
 	var spot:=center+north*(edge-12)/maxf(absf(north.x),absf(north.y))

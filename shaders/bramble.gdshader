@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
 #include "res://shaders/habitat.gdshaderinc"
 #include "res://shaders/breeze.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 uniform sampler2D cuttings:filter_linear_mipmap_anisotropic,repeat_disable;
 uniform float rain=0.;
 uniform float motion=1.;
@@ -27,6 +28,10 @@ void fragment(){
  ALPHA=slice.a;
  ALPHA_SCISSOR_THRESHOLD=.35;
  ALBEDO=tint*(.19+1.28*slice.r)*(1.-rain*.2);
+ if(snow>0.){
+  float l=dot(ALBEDO,vec3(.30,.59,.11));
+  ALBEDO=mix(ALBEDO,mix(l*vec3(1.30,.98,.66),snow_tone(.4),.26*smoothstep(.45,.9,slice.r)),snow);
+ }
  ROUGHNESS=.81-.33*rain;
  SPECULAR=.14+.03*rain;
  BACKLIGHT=ALBEDO*vec3(.33,.42,.26);

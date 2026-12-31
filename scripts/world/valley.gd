@@ -13,6 +13,7 @@ var bases:Array
 var chart:=PackedColorArray()
 # For the tests: [inside, outside] of every door, and the way up each tower.
 var doors:Array=[]
+var winter:=false
 var climbs:Array=[]
 var radius:float
 var cover:Array=[]
@@ -194,7 +195,8 @@ func lane(i:int,x:float)->float:
 	return -.077*x+open*(REACH[i]+sway)
 
 func build(r:Dictionary,draw:bool=true)->void:
-	visual=draw;radius=Rules.radius(r);map=r.map
+	visual=draw;radius=Rules.radius(r);map=r.map;winter=Rules.winter(r)
+	if draw:RenderingServer.global_shader_parameter_set("snow",float(winter))
 	plan=Rules.plan(r);bases=Rules.bases(r)
 	girth=plan.girth/TAU if plan else radius
 	outer=radius>150. and !plan
@@ -684,7 +686,7 @@ func lookout()->void:
 		f.rod(turn*Vector3(-2.3,12.7,2.3),turn*Vector3(2.3,12.7,2.3),.07,timber)
 		f.rod(turn*Vector3(2.3,11.7,2.3),turn*Vector3(2.3,12.7,2.3),.09,timber)
 	f.add("cone",Vector3(0,14.75,0),Vector3(5.4,1.5,5.4),Color("4a4036"))
-	F.instance(base,f.bake(F.fabric()),origin).gi_mode=GeometryInstance3D.GI_MODE_STATIC
+	F.instance(base,f.bake(F.siding()),origin).gi_mode=GeometryInstance3D.GI_MODE_STATIC
 
 # Coarse mountains and simple conifers carry the view on past the detailed ground.
 func horizon()->void:
@@ -842,7 +844,7 @@ func landmark(point:Vector2)->void:
 			for side in [-1,1]:f.add("box",Vector3(side*3.15,1.3,z),Vector3(.056,3.72,.325),Color("745d42").darkened(rng.randf()*.27))
 		for i in 22:f.add("box",Vector3(-3.2+i*.3,3.41,0),Vector3(.065,.11,5.86),Color("574639"))
 		f.add("box",Vector3(-1.9,3.83,-1),Vector3(.63,1.6,.61),Color("675141"))
-		F.instance(base,f.bake(F.fabric()),origin).gi_mode=GeometryInstance3D.GI_MODE_STATIC
+		F.instance(base,f.bake(F.siding()),origin).gi_mode=GeometryInstance3D.GI_MODE_STATIC
 
 # Rasterise only once. R8 contact and canopy fields do not participate in collision or spawning.
 func bake_shade()->void:
@@ -855,6 +857,9 @@ func bake_shade()->void:
 		var r:=1.72 if pt.y<3. else 1.36
 		stamp(contact,center,r*ATLAS/shade_size)
 		if pt.y<3.:stamp(crowns,center,(3.8 if pt.y==0. else 2.62)*ATLAS/shade_size)
+	# Cabins on the round maps have no floor. Keep the snow off the ground inside.
+	if winter and !plan:
+		for hut in landmarks_ahead():stamp(crowns,(hut/shade_size+Vector2(.5,.5))*ATLAS,5.4*ATLAS/shade_size)
 	occlusion=Image.create_from_data(ATLAS,ATLAS,false,Image.FORMAT_R8,contact)
 	canopy=Image.create_from_data(ATLAS,ATLAS,false,Image.FORMAT_R8,crowns)
 	occlusion.generate_mipmaps()
@@ -866,6 +871,12 @@ func bake_shade()->void:
 		mat.set_shader_parameter("lush",.62 if plan else 0.)
 	land.set_shader_parameter("footprints",ImageTexture.create_from_image(occlusion))
 	land.set_shader_parameter("footprint_span",shade_size)
+
+func landmarks_ahead()->Array:return CABINS.filter(func(p):return p.length()<radius-6.)
+# How closely the crowns stand overhead, 0 to 1.
+func sheltered(x:float,z:float)->float:
+	if !canopy:return 0.
+	return canopy.get_pixel(clampi(int((x/shade_size+.5)*ATLAS),0,ATLAS-1),clampi(int((z/shade_size+.5)*ATLAS),0,ATLAS-1)).r
 
 func stamp(img:PackedByteArray,center:Vector2,r:float)->void:
 	var bound:=ceili(r)
@@ -882,13 +893,13 @@ func overhead(eye:Vector3,light:Vector3)->float:
 
 func atmosphere(p:Vector3,weather:int,dt:float=0.)->void:
 	plants.react(p)
-	fauna.display(dt,int(weather==2))
+	fauna.display(dt,int(weather==2 and !winter))
 	var cam:=get_viewport().get_camera_3d()
 	var bucks:=fauna.shadows(cam.global_position if cam else p)
 	land.set_shader_parameter("buck_a",bucks[0])
 	land.set_shader_parameter("buck_b",bucks[1])
 	land.set_shader_parameter("walker",p)
-	var wet:=int(weather==2)
+	var wet:=int(weather==2 and !winter)
 	if rain_state!=wet:
 		rain_state=wet
 		plants.climate(wet==1)
@@ -990,7 +1001,8 @@ func plant_grass(key:Vector2i,data:Array)->void:
 		var field:=F.bulk(base,plants.meshes[13],data[8],false)
 		field.lod_bias=.8
 	if data[0].is_empty():return
-	debris(key)
+	# Snow covers the leaf litter and the small flowers.
+	if !winter:debris(key)
 	var batch:=F.bulk(base,plants.meshes[6],data[0],false)
 	batch.lod_bias=.8
 	tips[key]=batch
@@ -1006,6 +1018,6 @@ func plant_grass(key:Vector2i,data:Array)->void:
 	if !data[3].is_empty():
 		var ferns:=F.bulk(batch,plants.meshes[7],data[3],false)
 		ferns.visibility_range_end=67
-	if !data[4].is_empty():
+	if !data[4].is_empty() and !winter:
 		var flowers:=F.bulk(batch,plants.meshes[8],data[4],false)
 		flowers.visibility_range_end=46

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/habitat.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 uniform sampler2D earth:filter_linear_mipmap,repeat_enable;
 uniform sampler2D duff_d:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D duff_n:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -53,6 +54,8 @@ void vertex(){
  VERTEX.y+=(textureLod(duff_h,w.xz*.31,2.).r-.5)*.018*detail;
 }
 void fragment(){
+ vec3 plain=NORMAL;
+ float lie=0.;
  vec2 p=w.xz;
  float woodland=canopy_at(p);
  float dry=dry_patch(p,woodland);
@@ -121,6 +124,18 @@ void fragment(){
  vec3 stone=mix(vec3(.115,.112,.098),vec3(.23,.222,.20),texture(earth,vec2(w.y*.05,(p.x+p.y)*.011)).r*.6+grain*.4);
  ALBEDO=mix(ALBEDO,vec3(.034,.052,.018)*(.6+.9*patch),beyond*.9);
  ALBEDO=mix(ALBEDO,stone,crag*max(beyond,.45));
+ if(snow>0.){
+  // Drifts in the open, bare ground under close crowns, thin on worn paths,
+  // steep faces and wet banks.
+  float drifts=texture(earth,p*.021+.17).r;
+  float open=1.-smoothstep(.52,.94,woodland+.34*(grain-.5)+.40*(.5-drifts));
+  lie=max(open*(1.-beyond),beyond*.85)*(1.-smoothstep(.30,.52,slope+.16*(grain-.5)));
+  float trod=1.-smoothstep(.35,1.5,path+(drifts-.5)*1.2);
+  lie*=(1.-.96*bank)*(1.-trod*(.22+.55*smoothstep(.46,.62,grain)))*snow;
+  ALBEDO=mix(ALBEDO*mix(1.,.86,snow),snow_tone(drifts*.7+grain*.3)*(1.-.10*trod),lie);
+  vec2 soft=vec2(texture(earth,(p-vec2(.9,0.))*.031).r-texture(earth,(p+vec2(.9,0.))*.031).r,texture(earth,(p-vec2(0.,.9))*.031).r-texture(earth,(p+vec2(0.,.9))*.031).r);
+  NORMAL=normalize(mix(NORMAL,plain+mat3(VIEW_MATRIX)*vec3(soft.x,0.,soft.y)*1.6,lie*.86));
+ }
  float shade=texture(footprints,w.xz/footprint_span+.5).r;
  float foot=1.-smoothstep(.07,.71,length(w-walker));
  float wildlife=min(length(w-buck_a),length(w-buck_b));
@@ -129,4 +144,5 @@ void fragment(){
  AO_LIGHT_AFFECT=.59;
  ROUGHNESS=clamp(arm.g*(1.-.35*wet)-.5*pool,.06,.98);
  SPECULAR=.07+.12*wet+.32*pool;
+ if(lie>0.){AO=mix(AO,max(AO,.80),lie);ROUGHNESS=mix(ROUGHNESS,.82,lie);SPECULAR=mix(SPECULAR,.16,lie);}
 }

@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/habitat.gdshaderinc"
 #include "res://shaders/breeze.gdshaderinc"
 #include "res://shaders/relief.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 uniform sampler2D sheet:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D sheet_n:hint_normal,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform float motion=1.;
@@ -71,9 +72,16 @@ void fragment(){
  float buried=lift>.02?mix(.36,1.,smoothstep(.0,.62,lift)):.82;
  base*=vec3(1.05,1.0,.88);
  ALBEDO=base*mix(.62,1.,buried);
+ if(snow>0.){
+  // Dry winter grass, as tall and as close as in summer, with rime on top.
+  float l=dot(ALBEDO,vec3(.30,.59,.11));
+  vec3 straw=l*mix(vec3(1.10,.80,.46),vec3(.92,.76,.56),shade)*mix(.74,1.22,clamp((tint-.6)*1.3,0.,1.));
+  float rime=smoothstep(.10,.90,lift)*clamp(.40+.9*(tint-.92),.12,.70)*(1.-.62*shade);
+  ALBEDO=mix(mix(ALBEDO,straw,.86*snow),snow_tone(.4),rime*snow);
+ }
  AO=buried*(1.-.36*shade);
  AO_LIGHT_AFFECT=.42;
  ROUGHNESS=.70-.28*rain;
  SPECULAR=.07+.06*rain;
- BACKLIGHT=base*vec3(.80,.88,.34)*buried;
+ BACKLIGHT=mix(base*vec3(.80,.88,.34),ALBEDO*.42,snow)*buried;
 }

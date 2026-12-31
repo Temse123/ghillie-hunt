@@ -5,6 +5,7 @@ static var primitives:Dictionary={}
 static var paint:StandardMaterial3D
 static var kit_surface:ShaderMaterial
 static var plain_surface:ShaderMaterial
+static var outdoor_surface:ShaderMaterial
 # Material codes occupy vertex alpha on the opaque equipment pass.
 const CANVAS=.9
 const RIPSTOP=.94
@@ -35,8 +36,17 @@ static func fabric(plain:bool=false)->ShaderMaterial:
 		plain_surface.set_shader_parameter("clean",1.)
 	return plain_surface
 
+# Buildings, posts and bales. The same material, but snow settles on it.
+# A finish of SHELTERED keeps floors and furniture under a roof clear.
+const SHELTERED=.975
+static func siding()->ShaderMaterial:
+	if !outdoor_surface:
+		outdoor_surface=fabric().duplicate()
+		outdoor_surface.set_shader_parameter("settle",1.)
+	return outdoor_surface
+
 static func weather(id:String,value:float)->void:
-	for m in [fabric(),fabric(true)]:m.set_shader_parameter(id,value)
+	for m in [fabric(),fabric(true),siding()]:m.set_shader_parameter(id,value)
 
 # Dye every part to match a suit. Rifles also trade gloss for matt paint.
 func dye(skin:int,matt:bool=false)->void:

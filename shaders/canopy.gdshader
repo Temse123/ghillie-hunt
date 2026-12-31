@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
 #include "res://shaders/relief.gdshaderinc"
+#include "res://shaders/snow.gdshaderinc"
 uniform sampler2D sheet:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D sheet_n:hint_normal,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform float motion=1.;
@@ -42,6 +43,15 @@ void fragment(){
   vec2 bump=texture(sheet_n,UV).rg*2.-1.;
   NORMAL=relief(NORMAL,VERTEX,UV,bump*.62*detail);
  }
+ if(snow>0.){
+  // Broad leaves hang on, dry and brown, so trees and bushes hide as much as in
+  // summer. Snow rests on the outer, upper sides.
+  float l=dot(col,vec3(.30,.59,.11));
+  vec3 cold=mix(l*mix(vec3(1.62,.98,.50),vec3(1.26,1.02,.72),hue),mix(col,vec3(l),.38)*vec3(.80,.86,.84),needle)*mix(.40,1.,open);
+  float up=abs((INV_VIEW_MATRIX*vec4(NORMAL,0.)).y);
+  float load=smoothstep(.42,.92,open)*smoothstep(.12,.72,up+.5*(leaf.g-.25))*mix(.40,.70,needle);
+  ALBEDO=mix(ALBEDO,mix(cold,snow_tone(.5),load),snow);
+ }
  AO=mix(.30,1.,open);
  AO_LIGHT_AFFECT=.4;
  ROUGHNESS=mix(.56,.68,needle)-rain*.24;
@@ -49,5 +59,5 @@ void fragment(){
  // would paint whole trees with grey sky.
  SPECULAR=.10+rain*.05;
  // Thin blades glow yellow-green when the sun is behind them.
- BACKLIGHT=col*mix(vec3(1.05,1.20,.38),vec3(.42,.50,.24),needle)*mix(.55,1.,open);
+ BACKLIGHT=col*mix(vec3(1.05,1.20,.38),vec3(.42,.50,.24),needle)*mix(.55,1.,open)*(1.-.62*snow);
 }

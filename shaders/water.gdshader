@@ -7,6 +7,7 @@ uniform sampler2D depths:hint_depth_texture,repeat_disable,filter_nearest;
 uniform sampler2D ripple:hint_normal,filter_linear_mipmap,repeat_enable;
 uniform sampler2D noise:filter_linear_mipmap,repeat_enable;
 uniform vec4 pools[6];
+#include "res://shaders/snow.gdshaderinc"
 // Where each fall lands: x, z, reach of the churned water.
 uniform vec3 landings[5];
 uniform vec2 pond=vec2(-6.,37.);
@@ -165,5 +166,19 @@ void fragment(){
  SPECULAR=.36*(1.-hit)*(1.-wood)*(1.-foam*.7);
  ROUGHNESS=mix(.055+.10*(1.-calm)+.06*rain,.75,foam);
  NORMAL=n;
+ if(snow>0.){
+  // Cold, dark water.
+  float still=1.-.75*foam;
+  ALBEDO=mix(ALBEDO,ALBEDO*vec3(.45,.42,.62),snow*still);
+  EMISSION=mix(EMISSION,mix(EMISSION,vec3(dot(EMISSION,vec3(.3,.59,.11)))*vec3(.86,1.,1.14),.72)*.62,snow*still);
+  // Thin ice reaches out from the banks. The middle stays open and dark.
+  float crust=texture(noise,p*.21).r*.6+texture(noise,p*.9).r*.4;
+  float ice=snow*(1.-smoothstep(.0,.10,deep-(.02+.36*crust)))*(1.-smoothstep(.05,.4,churn));
+  float crack=1.-smoothstep(.0,.045,abs(texture(noise,p*.33+.2).r-.5));
+  ALBEDO=mix(ALBEDO,vec3(.36,.44,.50)*(.72+.5*crust)+crack*.10,ice*.90);
+  EMISSION*=1.-ice*.90;
+  NORMAL=normalize(mix(NORMAL,normalize(mat3(VIEW_MATRIX)*vec3(0.,1.,0.)),ice));
+  ROUGHNESS=mix(ROUGHNESS,.26,ice);SPECULAR=mix(SPECULAR,.45,ice);
+ }
  ALPHA=smoothstep(0.,.045,deep);
 }

@@ -1,8 +1,20 @@
-# Ghillie Hunt 0.9.8
+# Ghillie Hunt 0.9.9
 
-**[Download the game for Windows (0.9.8, 232 MB)](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.8.exe)**. It is one file. Open it to play. Windows may warn that it is unsigned.
+**[Download the game for Windows (0.9.9, 234 MB)](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe)**. It is one file. Open it to play. Windows may warn that it is unsigned.
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
+
+## Every map in snow   ·   0.9.9
+
+- **Season.** The host picks **Summer** or **Snow** next to the map. A snow map is shown as **Map#1 Snow** and so on in the lobby, the server list and the match.
+- **Same map, new look.** Ground, paths, spawns, buildings, trees, grass and cover are exactly where they are in summer. Snow lies on the ground, branches, roofs, rocks, logs, cliffs and the border. The ground stays bare under the thickest trees, grass is dry and frosted, leaves are brown, and ice grows from the banks of ponds and rivers. Icicles hang beside the waterfalls.
+- **Weather.** Light snow falls in clear weather and heavy snow takes the place of rain. Every quality preset shows the same number of flakes.
+- **Sound.** Snow crunches when you walk, crawl or land. It carries exactly as far as footsteps do in summer.
+- **Footprints.** Hunters leave shallow prints in open snow, which fade within a minute. Everyone sees them. There are none in water, indoors or under thick trees.
+- White suits blend into open snow, grey ones into frosted grass, and darker ones work best in the woods. Rabbits, foxes and deer have paler winter coats.
+- The **Maps** tab shows every map in both seasons.
+- Map#4 loads about a third faster.
+- **Everyone needs 0.9.9.** Older versions cannot join a 0.9.9 room, or the other way round. The game says so.
 
 ## Map#4, a clear border and the Maps tab   ·   0.9.8
 
@@ -69,7 +81,7 @@ Everyone in a match needs 0.9.1. A 0.9.0 host turns away players who wear a stra
 
 ## New interface and sound   ·   0.9.0
 
-Extract the Windows ZIP to its own folder and open **Ghillie Hunt.exe**. Look for **Version 0.9.8** at the bottom right of the main menu.
+Extract the Windows ZIP to its own folder and open **Ghillie Hunt.exe**. Look for **Version 0.9.9** at the bottom right of the main menu.
 
 - **Menus.** Play, Loadout and Settings share one bar. Settings explains the option under the pointer and what it costs. Values change with arrows or a slider instead of drop-down lists. Moving to another tab keeps what you chose; Cancel discards it.
 - **In a match.** The map moved to the top left with the clock and score under it. A compass runs across the top with objectives and teammates on it. Tags appear in a feed at the lower left. Rounds, rifle and zoom are at the lower right. The compass and map never show rivals.
@@ -230,10 +242,10 @@ Run **Start Dedicated Server.cmd** in the Windows package. The same executable r
 For a custom instance, run this in PowerShell from the game folder.
 
 ```powershell
-& '.\Ghillie Hunt.exe' --headless -- --server --port=29836 --mode=1 --map=0 --size=0 --max=12
+& '.\Ghillie Hunt.exe' --headless -- --server --port=29836 --mode=1 --map=0 --season=0 --size=0 --max=12
 ```
 
-Mode IDs 0–5 follow the order above. Map IDs 0–3 select Map#1 to Map#4. Size IDs 0–2 select the 256 m, 368 m and 512 m widths. Optional arguments are `--online` to request the router port, `--lan`, `--local` for loopback only, `--warmup=0` for the menu lobby without practice, and `--password=...`. A command-line password can appear in local process lists. The dedicated server uses defaults for the remaining rules.
+Mode IDs 0–5 follow the order above. Map IDs 0–3 select Map#1 to Map#4. Season 0 is summer and 1 is snow. Size IDs 0–2 select the 256 m, 368 m and 512 m widths. Optional arguments are `--online` to request the router port, `--lan`, `--local` for loopback only, `--warmup=0` for the menu lobby without practice, and `--password=...`. A command-line password can appear in local process lists. The dedicated server uses defaults for the remaining rules.
 
 ## Project files
 

@@ -377,6 +377,8 @@ func host_menu()->void:
 	tip.custom_minimum_size=Vector2(330,48)
 	caption(a,"Map")
 	pick(a,R.MAPS,rules.map,func(i):rules.map=i,330)
+	caption(a,"Season")
+	pick(a,R.SEASONS,rules.season,func(i):rules.season=i;host_menu(),330)
 	btn(a,"View maps",open_maps.bind("host"),false,38)
 	var m:=stack(columns,270,8)
 	space(m,66)
@@ -413,7 +415,7 @@ func host_menu()->void:
 	if rules.mode==5:fields.append_array([["br_team",null],["br_gun",["Loadout","Alder","Merlin","Cairn"]],["shrink",25,100,5]])
 	else:fields.append_array([["respawn",1,12,.5],["protect",0,6,.5]])
 	if rules.mode in [1,2,3,5]:fields.append(["team_size",1,8,1])
-	fields.append_array([["weather",R.WEATHER],["hour",0,24,1],["cycle",0,1440,5],["public",null]])
+	fields.append_array([["weather",R.weathers(rules)],["hour",0,24,1],["cycle",0,1440,5],["public",null]])
 	caption(b,"Match rules",ACCENT)
 	for field in fields:option(b,field,rules)
 	space(b,12)
@@ -447,9 +449,10 @@ func leave_rules()->void:
 
 # Opened from the bar, or from the page that edits the rules. Those rules stay as
 # they are until a map is chosen, and an open room changes only with Apply.
+var viewed_season:=0
 func open_maps(from:String="home")->void:
 	maps_from=from
-	viewed=clampi(rules.map,0,R.MAPS.size()-1)
+	viewed=clampi(rules.map,0,R.MAPS.size()-1);viewed_season=int(R.winter(rules))
 	maps()
 func maps()->void:
 	panel("maps")
@@ -458,13 +461,14 @@ func maps()->void:
 	var list:=scroll(cols,206,0,8)
 	for i in R.MAPS.size():card(list,i)
 	var main:=fill(stack(cols,0,10))
-	heading(main,"",R.MAPS[viewed])
-	image(main,Atlas.photo(viewed)).size_flags_vertical=Control.SIZE_EXPAND_FILL
-	var about:=flow(text(main,Atlas.about(viewed),18,TEXT))
+	heading(main,"",R.place({"map":viewed,"season":viewed_season}))
+	image(main,Atlas.photo(viewed,viewed_season)).size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var about:=flow(text(main,Atlas.about(viewed,viewed_season),18,TEXT))
 	about.custom_minimum_size=Vector2(400,76)
 	var side:=stack(cols,300,7)
+	pick(side,R.SEASONS,viewed_season,func(i):viewed_season=i;maps(),300)
 	caption(side,"Layout   ·   north is up",ACCENT)
-	var plan:=image(side,Atlas.layout(viewed))
+	var plan:=image(side,Atlas.layout(viewed,viewed_season))
 	plan.custom_minimum_size=Vector2(300,300)
 	if plan.texture:plan.draw.connect(func():
 		for t in [1,2]:
@@ -474,7 +478,7 @@ func maps()->void:
 	var key:=GridContainer.new();key.columns=2
 	key.add_theme_constant_override("h_separation",16);key.add_theme_constant_override("v_separation",3)
 	side.add_child(key)
-	for pair in [["Woods",Radar.GROVE],["Paths",Radar.PATH],["Water",Radar.WATER],["Buildings",Radar.HUT],["Border",Radar.BORDER],["Blue start",R.COLORS[1]],["Amber start",R.COLORS[2]]]+([["Towers",Radar.LOOKOUT],["Flowers",Radar.BLOOM]] if viewed==3 else []):
+	for pair in [["Woods",Radar.GROVE_SNOW if viewed_season else Radar.GROVE],["Paths",Radar.PATH],["Water",Radar.WATER],["Buildings",Radar.HUT],["Border",Radar.BORDER],["Blue start",R.COLORS[1]],["Amber start",R.COLORS[2]]]+([["Towers",Radar.LOOKOUT],["Flowers",Radar.BLOOM]] if viewed==3 else []):
 		var line:=row(key,9);line.custom_minimum_size.x=142
 		var chip:=Panel.new();chip.custom_minimum_size=Vector2(14,14);chip.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		var base:bool=pair[0].ends_with("start")
@@ -487,7 +491,7 @@ func maps()->void:
 	var a:=actions()
 	btn(a,"Back",leave_maps)
 	btn(a,("Host on " if maps_from=="home" else "Use ")+"this map",func():
-		rules.map=viewed
+		rules.map=viewed;rules.season=viewed_season
 		host_menu(),true)
 func leave_maps()->void:
 	if maps_from=="host":host_menu()
@@ -503,7 +507,7 @@ func image(parent:Control,tex:Texture2D)->TextureRect:
 func card(parent:Control,i:int)->void:
 	var on:=viewed==i
 	var b:=btn(parent,"",func():viewed=i;maps(),false,110)
-	var t:=image(b,Atlas.photo(i))
+	var t:=image(b,Atlas.photo(i,viewed_season))
 	t.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var name_bar:=PanelContainer.new()
 	name_bar.add_theme_stylebox_override("panel",Look.box(Color(.02,.027,.023,.72),10,ACCENT,3 if on else 0))
@@ -778,10 +782,10 @@ func lobby()->void:
 	var c:=stack(h,600,8)
 	shown_rules=s.rules.hash()
 	greeted=greeted or s.warm
-	heading(c,("Warm-up   ·   " if s.warm else "")+R.MAPS[s.rules.map],R.MODES[s.rules.mode],62)
+	heading(c,("Warm-up   ·   " if s.warm else "")+R.place(s.rules),R.MODES[s.rules.mode],62)
 	text(c,R.HINT[s.rules.mode],17,DIM)
 	var facts:=row(c,26)
-	for pair in [["Time","%d min"%s.rules.minutes],["Field","%d m"%(R.radius(s.rules)*2)],["Weather",R.WEATHER[s.rules.weather]],["Jumping","Bunny hop" if s.rules.hopping else "Single"]]:
+	for pair in [["Time","%d min"%s.rules.minutes],["Field","%d m"%(R.radius(s.rules)*2)],["Weather",R.weathers(s.rules)[s.rules.weather]],["Jumping","Bunny hop" if s.rules.hopping else "Single"]]:
 		var v:=stack(facts,0,-3)
 		caption(v,pair[0]);text(v,pair[1].to_upper(),20,TEXT,Look.HEAD)
 	space(c,4)
@@ -842,7 +846,7 @@ func pause_menu()->void:
 	panel("paused",false)
 	var s=game.session
 	var c:=side_stack(430,6)
-	heading(c,R.MODES[s.rules.mode]+"   "+R.MAPS[s.rules.map],"Paused",72)
+	heading(c,R.MODES[s.rules.mode]+"   "+R.place(s.rules),"Paused",72)
 	text(c,"Practice goes on while this is open." if s.warm else "The match goes on while this is open.",16,DIM)
 	space(c,14)
 	entry(c,"Resume",resume)
@@ -922,7 +926,7 @@ func loading()->void:
 	var s=game.session
 	var c:=stack(region(-216,-60),0,2)
 	(c as Control).set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	heading(c,R.MODES[s.rules.mode] if s.active else "Preparing the forest",R.MAPS[s.rules.map] if s.active else "Ghillie Hunt",84)
+	heading(c,R.MODES[s.rules.mode] if s.active else "Preparing the forest",R.place(s.rules) if s.active else "Ghillie Hunt",84)
 	text(c,TIPS.pick_random(),20,Color("cdd3ce"))
 	var line:=region(-34,-31)
 	load_meter=ProgressBar.new()

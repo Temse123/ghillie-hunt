@@ -22,7 +22,7 @@ var clicks:Array[AudioStreamPlayer]=[]
 var click_at:=0
 var last_hover:=0
 const SPEED_OF_SOUND:=343.
-const VARIANTS={"leaf":5,"dirt":5,"wet":5,"soft":5,"crawl":5,"brush":5,"land":3,"jump":3,"down":3,"up":3}
+const VARIANTS={"leaf":5,"dirt":5,"wet":5,"soft":5,"crawl":5,"brush":5,"snow":5,"snowcrawl":5,"snowland":3,"land":3,"jump":3,"down":3,"up":3}
 const MENU=["hover","click","confirm","back","hit","tag","note","tick","start","win","lose","down"]
 func _ready()->void:
 	for label in ["Weapons","Ambience","Interface","Movement"]:
@@ -192,8 +192,10 @@ func reload_at(pos:Vector3,gun:int,own:bool)->void:
 
 func update(dt:float,pos:Vector3,daylight:float,weather:int,p,field)->void:
 	dark=1.-daylight
+	# No crickets in the snow, few birds, and more wind.
+	var cold:bool=field!=null and field.winter
 	var water_dist:float=field.water_distance(pos.x,pos.z) if field else 99.0
-	var levels:={"day":daylight*.41,"night":(1-daylight)*.52,"wind":.24,"rain":.38 if weather==2 else 0.0,"water":maxf(clampf(1-water_dist/18,0,1)*.21,clampf(1.-(field.fall_distance(pos.x,pos.z) if field else 99.)/42.,0,1)*.34)}
+	var levels:={"day":daylight*(.12 if cold else .41),"night":(1-daylight)*(.05 if cold else .52),"wind":(.42 if weather==2 else .32) if cold else .24,"rain":.38 if weather==2 and !cold else 0.0,"water":maxf(clampf(1-water_dist/18,0,1)*.21,clampf(1.-(field.fall_distance(pos.x,pos.z) if field else 99.)/42.,0,1)*.34)}
 	for id in loops:
 		loops[id].volume_db=lerpf(loops[id].volume_db,linear_to_db(maxf(.0001,levels[id])),minf(1,dt*2))
 	reverb.wet=.21 if sin(pos.x*.062)*cos(pos.z*.067)>.2 else .085
@@ -214,7 +216,7 @@ func hear(dt:float,players:Dictionary,me,ear:Vector3,field)->void:
 			g.air=p.air;g.stance=p.stance;g.slide=p.sliding>0.;continue
 		if p.air:g.fall=minf(g.fall,p.velocity.y)
 		if g.air and !p.air:
-			if g.fall<-3.:tread_at("land",at,lerpf(18.,42.,clampf(-g.fall/11.,0.,1.)),-5.,own,ear)
+			if g.fall<-3.:tread_at("snowland" if field.winter and ground(at,field)=="snow" else "land",at,lerpf(18.,42.,clampf(-g.fall/11.,0.,1.)),-5.,own,ear)
 			g.fall=0.;g.way=0.
 		elif !g.air and p.air and p.velocity.y>3.:tread_at("jump",at,20.,-9.,own,ear)
 		g.air=p.air
@@ -234,8 +236,8 @@ func hear(dt:float,players:Dictionary,me,ear:Vector3,field)->void:
 		var reach:=carry(p)
 		var side:Vector3=Basis(Vector3.UP,p.facing).x*(.13 if g.foot else -.13)
 		var kind:=ground(at,field)
-		if p.posture>1.4:kind="crawl"
-		elif p.posture>.6 and kind!="wet":kind="soft"
+		if p.posture>1.4:kind="snowcrawl" if kind=="snow" else "crawl"
+		elif p.posture>.6 and kind in ["leaf","dirt"]:kind="soft"
 		tread_at(kind,at+side,reach,-6. if p.running else -9. if p.posture<=.6 else -13.,own,ear)
 		# Tall grass drags along a body that pushes through it.
 		if p.posture<=1.4 and field.trail(at.x,at.z)>2.1 and !field.near_hut(Vector2(at.x,at.z),4.8):
@@ -243,6 +245,7 @@ func hear(dt:float,players:Dictionary,me,ear:Vector3,field)->void:
 
 func ground(at:Vector3,field)->String:
 	if field.water_distance(at.x,at.z)<.55 and at.y<field.shore(at.x,at.z).y+.12:return "wet"
+	if field.winter and field.sheltered(at.x,at.z)<.55 and !field.near_hut(Vector2(at.x,at.z),3.3):return "snow"
 	return "dirt" if field.trail(at.x,at.z)<1.45 else "leaf"
 
 # Fades to nothing at `reach` metres. Ground or trunks in between dull it.

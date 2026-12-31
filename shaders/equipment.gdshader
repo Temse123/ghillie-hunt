@@ -13,6 +13,9 @@ uniform float rain=0.;
 uniform float motion=1.;
 // 1 on the one-colour suits, which take no brown soil or warm cast.
 uniform float clean=0.;
+#include "res://shaders/snow.gdshaderinc"
+// 1 on buildings, posts and bales, where snow may settle.
+uniform float settle=0.;
 varying vec3 p;
 varying vec3 object_normal;
 void vertex(){
@@ -151,6 +154,11 @@ void fragment(){
    BACKLIGHT=albedo*.19;
    albedo*=.80+tag*1.72;
   }
+ }
+ if(settle>0.&&snow>0.&&(tag>.99||(tag>.86&&tag<.96))){
+  float rest=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).y;
+  float lie=snow*settle*smoothstep(.40,.72,rest+.22*(texture(steel_arm,p.xz*.37).r-.6));
+  albedo=mix(albedo,snow_tone(.5),lie);bump*=1.-lie;rough=mix(rough,.85,lie);ao=mix(ao,1.,lie);
  }
  vec3 tangent=dFdx(VERTEX)*dFdy(uv).y-dFdy(VERTEX)*dFdx(uv).y;
  vec3 bitangent=dFdy(VERTEX)*dFdx(uv).x-dFdx(VERTEX)*dFdy(uv).x;

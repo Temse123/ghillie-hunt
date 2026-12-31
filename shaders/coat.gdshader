@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+#include "res://shaders/snow.gdshaderinc"
 // Shared by the skin (shell 0) and the fur shells stacked above it.
 uniform sampler2D fur:source_color,filter_linear_mipmap_anisotropic;
 uniform sampler2D grain:hint_normal,filter_linear_mipmap_anisotropic;
@@ -47,7 +48,7 @@ void fragment(){
  float v=texture(sheen,UV).g;
  float bare=smoothstep(.9,2.4,max(length(dFdx(strand)),length(dFdy(strand))));
  float depth=mix(mix(.62,.98,bare),1.18,shell);
- ALBEDO=coat*(.80+.42*hair)*depth*(1.-wetness*.34);
+ ALBEDO=mix(coat,vec3(dot(coat,vec3(.3,.59,.11)))*vec3(1.06,1.,.94),.52*snow)*(.80+.42*hair)*depth*(1.-wetness*.34);
  NORMAL_MAP=vec3(tuft*.5+.5,1.);
  NORMAL_MAP_DEPTH=.9;
  ROUGHNESS=clamp(.86*v+.12-wetness*.30,.30,.94);

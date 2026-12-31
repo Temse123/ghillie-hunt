@@ -1,4 +1,5 @@
 shader_type sky;
+#include "res://shaders/snow.gdshaderinc"
 uniform vec3 sunlight=vec3(.35,.6,-.7);
 uniform float wet=0.;
 uniform float clouds=1.;
@@ -18,12 +19,13 @@ void sky(){
 	vec3 horizon=mix(vec3(.019,.034,.071),vec3(.65,.78,.82),day);
 	horizon=mix(horizon,vec3(.98,.38,.117),dusk*(.28+.67*sun));
 	vec3 top=mix(vec3(.005,.012,.031),vec3(.065,.269,.54),day);
+	top=mix(top,vec3(dot(top,vec3(.3,.5,.2)))*vec3(.94,1.05,1.22),.34*snow);
 	vec3 col=mix(horizon,top,pow(h,.54));
 	vec2 k=ray.xz/(h+.086)*2.66+TIME*.004;
 	float f=bank(k)*.59+bank(k*2.3)*.23+bank(k*4.1)*.17;
 	if(clouds>1.5){ f+=.07*bank(k*10.); }
 	if(clouds>2.5){ f+=.038*bank(k*24.); }
-	float over=smoothstep(.48-.13*wet,.74-.105*wet,f)*smoothstep(.018,.26,h);
+	float over=smoothstep(.48-.13*wet-.07*snow-.12*wet*snow,.74-.105*wet-.05*snow-.14*wet*snow,f)*smoothstep(.018,.26,h);
 	vec3 mist=mix(vec3(.04,.051,.089),vec3(.89,.9,.91),day);
 	col+=vec3(1.,.64,.29)*(pow(sun,14.)*.20+pow(sun,240.)*1.1)*day;
 	col+=smoothstep(.99976,.99981,sun)*vec3(5.,3.8,2.6)*day;

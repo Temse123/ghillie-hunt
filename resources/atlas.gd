@@ -9,9 +9,18 @@ const TEXT=[
 	"Tall golden grass under broadleaf trees. The dips and rises are deeper than on Map#1 and Map#2, so you can cross open ground out of sight and lose a target just as fast. The pond and river lie in the south, the ridge and tower in the north.",
 	"Open farmland with long views. A village with a two-storey hall in the west, houses in the east and barns in the south, all of which you can enter. Four very tall towers have ramps to a sniping deck. Hide in the tall grass, the yellow flower field, or the dense woods along the north and east.",
 ]
-static func about(i:int)->String:return TEXT[i] if i>=0 and i<TEXT.size() else ""
-static func photo(i:int)->Texture2D:return picture("map%d"%(i+1))
-static func layout(i:int)->Texture2D:return picture("map%d-layout"%(i+1))
+# The same maps in snow.
+const SNOW=[
+	"The mixed woodland in winter. Snow lies on the ridge and the meadow, and the ground stays dark under thick trees. The leaves have turned brown but still hide you. The pond and river have ice along the banks.",
+	"Pine forest under snow. White branches and dark trunks break up every outline, and the ground is bare under the closest trees. Pale suits suit the clearings, darker ones the woods.",
+	"Dry, frosted grass under brown trees, on the deepest dips and rises. Snow fills the open ground, so choose where you cross it with care.",
+	"The farmland under snow. The flower field stands dry and brown, the roofs are white, and the towers see far over open ground. The woods in the north and east stay darkest.",
+]
+static func about(i:int,season:int=0)->String:
+	var list:Array=SNOW if season else TEXT
+	return list[i] if i>=0 and i<list.size() else ""
+static func photo(i:int,season:int=0)->Texture2D:return picture("map%d%s"%[i+1,"-snow" if season else ""])
+static func layout(i:int,season:int=0)->Texture2D:return picture("map%d%s-layout"%[i+1,"-snow" if season else ""])
 static var kept:Dictionary={}
 static func picture(id:String)->Texture2D:
 	if !kept.has(id):
