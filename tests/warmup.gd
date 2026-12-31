@@ -72,7 +72,7 @@ func run()->void:
 	g.cfg.values.view=0
 	s=g.session;s.port=port
 	s.effect.connect(func(kind,data):events.append([kind,data]))
-	var r:Dictionary=g.R.DEFAULT.duplicate();r.hour=11.;r.protect=0;r.respawn=2.
+	var r:Dictionary=g.R.DEFAULT.duplicate();r.hour=11.;r.wind=0;r.protect=0;r.respawn=2.
 	check(r.warmup,"warm-up is on by default")
 	assert(s.host("Host","",r,[0,0,-1],false,true)==OK)
 	check(await until(func():return in_warm(s)),"hosting opens the map for practice")
@@ -221,7 +221,7 @@ func run()->void:
 	g.quit_game()
 	if bad:quit(1)
 func shoot_plate()->void:
-	var me=s.me()
+	var me=s.me();me.zero=0
 	var spot:Vector3
 	var total:=0
 	var w=g.K.rifles[me.gun]

@@ -30,7 +30,7 @@ func shoot()->void:
 	await frames(20)
 	aim();await frames(12);aim()
 	g.cam.sway=Vector2.ZERO;g.cam.kick=0.
-	var me=g.session.me()
+	var me=g.session.me();me.zero=0
 	print("DUEL shot from ",me.position.snapped(Vector3.ONE*.1)," at ",other().visual.snapped(Vector3.ONE*.1)," menu '",g.menu.screen,"' wheel ",g.hud.wheel," map ",g.tactical," bolt ",me.bolt," reload ",me.reload," rounds ",me.magazine," safe ",other().protection)
 	g.edges|=g.H.FIRE
 	await frames(30);print("DUEL they are at ",other().position," me ",me.eye_pos())
@@ -65,7 +65,7 @@ func run()->void:
 	g.session.port=port;g.cfg.values.gun=0;g.cfg.values.view=0
 	g.cfg.values.suit=1 if hosting else 12
 	if hosting:
-		var r:Dictionary=g.R.DEFAULT.merged({"warmup":false},true);r.hour=11;r.protect=0;r.respawn=3.;r.limit=2
+		var r:Dictionary=g.R.DEFAULT.merged({"warmup":false},true);r.hour=11;r.wind=0;r.protect=0;r.respawn=3.;r.limit=2
 		assert(g.session.host("Host","",r,g.cfg.kit(),false,true)==OK)
 	else:
 		await create_timer(2.).timeout

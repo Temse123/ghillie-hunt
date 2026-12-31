@@ -3,6 +3,7 @@ extends Node3D
 const R=preload("res://resources/rules.gd")
 const K=preload("res://resources/kit.gd")
 const F=preload("res://scripts/world/forge.gd")
+const Shots=preload("res://scripts/combat/flight.gd")
 var field
 var session
 var flags:Array=[null]
@@ -83,7 +84,7 @@ func trace(info:Array)->void:
 	ob.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ob.look_at(info[2]+info[3])
 	ob.visible=false
-	tracers[info[4]]={"node":ob,"vel":info[3]*w.speed*session.rules.speed,"g":w.gravity*session.rules.drop,"ttl":w.life}
+	tracers[info[4]]={"node":ob,"from":info[2],"age":0.,"vel":info[3]*w.speed*session.rules.speed,"force":Shots.pull(info[1],session.rules,info[5] if info.size()>5 else Vector3.ZERO),"ttl":w.life}
 func end_trace(id:int)->void:
 	if tracers.has(id):
 		tracers[id].node.queue_free()
@@ -105,9 +106,10 @@ func _process(dt:float)->void:
 		ring("edge",Vector2.ZERO,maxf(.15,m.zone),Color("7fd3e8"))
 	for id in tracers.keys():
 		var obj:Dictionary=tracers[id]
-		obj.node.position+=obj.vel*dt
+		# The same curve the host flies, whatever the frame rate.
+		obj.age+=dt
+		obj.node.position=Shots.at(obj.from,obj.vel,obj.force,obj.age)
 		obj.node.visible=true
-		obj.vel.y-=obj.g*dt
 		obj.ttl-=dt
 		if obj.ttl<=0:end_trace(id)
 	for i in range(flashes.size()-1,-1,-1):

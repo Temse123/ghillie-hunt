@@ -122,7 +122,7 @@ func _draw()->void:
 			var over:bool=m.phase=="over"
 			var board:bool=score_visible or over
 			if p.team>0 and p.alive() and !wheel and !game.tactical and !board:friends(s,v,p,center)
-			if game.scoped:optic(p,center,k)
+			if game.scoped:game.scope.draw(self,p,center,k)
 			elif p.alive() and !wheel and !board and !game.tactical:reticle(p,v,center)
 			if ping_time>0:hit_mark(center)
 			if !board and !game.tactical and !wheel:
@@ -200,25 +200,6 @@ func hit_mark(center:Vector2)->void:
 		var vec:=Vector2.from_angle(PI*.25+PI*.5*i)
 		draw_line(center+vec*(8+grow),center+vec*(18+grow),Color(0,0,0,a*.5),4.,true)
 		draw_line(center+vec*(8+grow),center+vec*(18+grow),col,2.2,true)
-
-func optic(p,center:Vector2,k:float)->void:
-	var rad:=minf(size.x,size.y)*.46
-	var outside:=size.length()
-	draw_arc(center,rad+outside*.5,0,TAU,160,Color(.005,.007,.006,.992),outside,true)
-	for i in 7:draw_arc(center,rad-i*3.,0,TAU,160,Color(0,0,0,.34-i*.046),3.4,true)
-	var ink_col:=Color("0d0f0d")
-	for side in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
-		draw_line(center+side*9,center+side*rad,ink_col,1.3,true)
-		draw_line(center+side*rad*.56,center+side*rad,ink_col,4.2,true)
-		for i in range(1,8):
-			var q:Vector2=center+side*rad*.07*i
-			var d:Vector2=side.orthogonal()*(6 if i%2==0 else 3)
-			draw_line(q-d,q+d,ink_col,1.2,true)
-	draw_circle(center,2.,Look.RED)
-	ink(center+Vector2(rad*.71,rad*.79),"%d×"%game.magnification(),int(20*k),WHITE,Look.small_digits)
-	if p.steady or p.breath<1:
-		bar(center+Vector2(-70,rad*.86),140,p.breath,WHITE if p.breath>.25 else Look.WARN,2.)
-		if p.steady:ink(center+Vector2(0,rad*.86-9),"STEADY",14,WHITE,Look.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
 
 # Bearings across the top. Objectives and teammates sit on it; rivals never do.
 func compass(s,m,p,k:float)->void:

@@ -64,7 +64,7 @@ func aim_at(at:Vector3)->void:
 	var t:float=d.length()/w.speed
 	d.y+=.5*w.gravity*t*t
 	g.cam.yaw=atan2(-d.x,-d.z);g.cam.pitch=atan2(d.y,Vector2(d.x,d.z).length())
-	g.cam.sway=Vector2.ZERO;g.cam.kick=0.
+	g.cam.sway=Vector2.ZERO;g.cam.kick=0.;me.zero=0
 # A real shot through the normal controls. True once the replay is running.
 func shoot(spots:Array,posture:int=0,expect:bool=true)->bool:
 	var me=s.me()
@@ -89,7 +89,7 @@ func run()->void:
 	g.cfg.values.bullet_cam=true;g.cfg.values.view=0
 	if arg("res",""):g.cfg.values.resolution=int(arg("res","4"));g.cfg.values.display=1;g.cfg.apply_display()
 	s=g.session;s.port=int(arg("port","31947"))
-	var r:Dictionary=g.R.DEFAULT.merged({"warmup":false},true);r.hour=float(arg("hour","10"));r.cycle=0;r.protect=0;r.respawn=2.;r.limit=99;r.map=int(arg("map","0"));r.size=int(arg("size","0"))
+	var r:Dictionary=g.R.DEFAULT.merged({"warmup":false},true);r.hour=float(arg("hour","10"));r.cycle=0;r.protect=0;r.respawn=2.;r.limit=99;r.wind=0;r.map=int(arg("map","0"));r.size=int(arg("size","0"))
 	assert(s.host("Scout","",r,[int(arg("suit","0")),0,-1],false,true)==OK)
 	s.start()
 	await until(func():return s.stage=="field" and s.me() and g.menu.screen=="",90000)

@@ -5,7 +5,8 @@ const BINDINGS={
 "forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"jump":KEY_SPACE,"sprint":KEY_SHIFT,
 "crouch":KEY_C,"prone":KEY_Z,"slide":KEY_CTRL,"fire":-1,"aim":-2,"reload":KEY_R,"zoom_in":-4,"zoom_out":-5,
 "breath":KEY_ALT,"ghillie":KEY_G,"map":KEY_M,"interact":KEY_F,"ready":KEY_Y,"lobby":KEY_L,"scores":KEY_TAB,"pause":KEY_ESCAPE,
-"camera":KEY_V,"rifle_1":KEY_1,"rifle_2":KEY_2,"rifle_3":KEY_3,"stats":KEY_F3,"fullscreen":KEY_F11}
+"camera":KEY_V,"rifle_1":KEY_1,"rifle_2":KEY_2,"rifle_3":KEY_3,"stats":KEY_F3,"fullscreen":KEY_F11,
+"glass":KEY_B,"mark":KEY_X,"throw":KEY_T,"zero_up":KEY_E,"zero_down":KEY_Q}
 const DEFAULT={
 "name":"Scout","suit":0,"gun":0,"wrap":-1,"view":0,"ip":"127.0.0.1","port":29836,"online":true,
 "monitor":0,"resolution":0,"display":0,"vsync":false,"cap":144,"menu_cap":60,"brightness":1.0,
@@ -38,6 +39,11 @@ func read(path:String=FILE)->void:
 		for id in DEFAULT:values[id]=cfg.get_value("options",id,DEFAULT[id])
 		if int(cfg.get_value("options","kit",0))<KIT:values.wrap=-1
 		for id in BINDINGS:keys[id]=cfg.get_value("bindings",id,BINDINGS[id])
+		# A key added by an update gives way to one the player already uses.
+		for id in BINDINGS:
+			if cfg.has_section_key("bindings",id) or keys[id]==0:continue
+			for other in keys:
+				if other!=id and keys[other]==keys[id]:keys[id]=0;break
 		if int(cfg.get_value("options","look",0))<LOOK:
 			for id in FORMER:
 				if is_equal_approx(float(values[id]),float(FORMER[id])):values[id]=DEFAULT[id]

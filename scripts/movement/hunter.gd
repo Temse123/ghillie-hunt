@@ -12,6 +12,8 @@ const ADS=8
 const FIRE=16
 const LOAD=32
 const BREATH=64
+const GLASS=128
+const THROW=256
 var pid:int
 var callsign:String
 var team:int=0
@@ -45,6 +47,17 @@ var aiming:bool=false
 var energy:float=1
 var breath:float=1
 var steady:bool=false
+# Binoculars up, how firmly the rifle rests on something, and how hard the heart
+# works. `zero` is the range the scope is dialled to and never leaves this PC.
+var glass:bool=false
+var brace:float=0
+var heart:float=0
+var zero:int=100
+# Magnification step of the scope, for the glint others may see.
+var optic:int=0
+var throw_wait:float=0
+var marked:int=-9999
+var rest:PhysicsRayQueryParameters3D
 var last_jump:bool=false
 var command:int=0
 var queued:Array=[]
@@ -137,6 +150,7 @@ func deploy(pos:Vector3,r:Dictionary)->void:
 	magazine=full(r)
 	energy=1
 	breath=1
+	glass=false;brace=0;heart=0;throw_wait=0
 	collision_layer=2
 	queued.clear()
 	buffer.clear()
@@ -159,6 +173,27 @@ func shot_dir(cmd:PackedFloat32Array)->Vector3:
 	if to_target.dot(front)<.035 or to_target.length_squared()>1200.*1200.:return front
 	return to_target.normalized()
 
+# Something solid to lay the rifle on: a sill, wall, log or sandbag just under
+# the barrel, the ground when flat, or a trunk or doorway to lean against.
+func support()->float:
+	if air or sliding>0 or Vector2(velocity.x,velocity.z).length()>.6:return 0.
+	if posture>1.6:return 1.
+	if rest==null:
+		rest=PhysicsRayQueryParameters3D.new();rest.collision_mask=1
+	var space:=get_world_3d().direct_space_state
+	var axes:=Basis(Vector3.UP,yaw)
+	var eye:=eye_pos()
+	for reach in [.4,.55,.7,.85]:
+		rest.from=eye-axes.z*reach+Vector3.UP*.04
+		rest.to=rest.from+Vector3.DOWN*.54
+		var hit:=space.intersect_ray(rest)
+		if !hit.is_empty() and hit.normal.y>.45:return 1.
+	for side in [-1.,1.]:
+		rest.from=eye-axes.z*.2+Vector3.DOWN*.14
+		rest.to=rest.from+axes.x*side*.55
+		if !space.intersect_ray(rest).is_empty():return .65
+	return 0.
+
 # Eight core fields: sequence, life, strafe, forward, yaw, pitch, stance, buttons.
 func move(cmd:PackedFloat32Array,r:Dictionary)->void:
 	command=int(cmd[0])
@@ -167,6 +202,8 @@ func move(cmd:PackedFloat32Array,r:Dictionary)->void:
 	pitch=cmd[5]
 	var bits:=int(cmd[7])
 	aiming=(bits&ADS)!=0
+	glass=(bits&GLASS)!=0 and !aiming and reload<=0
+	throw_wait=maxf(0,throw_wait-DT)
 	var jump:bool=(bits&JUMP)!=0
 	var axes:=Basis(Vector3.UP,yaw)
 	var wish:=axes*Vector3(cmd[2],0,-cmd[3]).limit_length()
@@ -183,6 +220,7 @@ func move(cmd:PackedFloat32Array,r:Dictionary)->void:
 		set_stance(0)
 		if stance==0 and posture<=1.:
 			velocity.y=5.65
+			heart=minf(1.,heart+.05)
 			air=true
 			sliding=0
 			if r.hopping and wish.length_squared()>0:
@@ -190,12 +228,18 @@ func move(cmd:PackedFloat32Array,r:Dictionary)->void:
 	last_jump=jump
 	set_stance(1 if sliding>0 else stance if air else int(cmd[6]))
 	shift_body()
-	running=(bits&SPRINT)!=0 and !aiming and stance==0 and posture<.4 and energy>.025 and wish.length_squared()>.1
+	running=(bits&SPRINT)!=0 and !aiming and !glass and stance==0 and posture<.4 and energy>.025 and wish.length_squared()>.1
 	if r.stamina>0:
 		energy=clampf(energy+(-DT/r.stamina if running else DT*.18),0,1)
-	steady=aiming and (bits&BREATH)!=0 and breath>.05
-	breath=clampf(breath+(-DT*.25 if steady else DT*.13),0,1)
-	var goal:float=(7.05 if running else between([4.72,2.38,1.16],posture))*(.54 if aiming else 1.0)*Gear.rifles[gun].weight
+	heart=clampf(heart+(DT/8. if running else -DT/(16. if speed>.5 else 11.)),0,1)
+	# Held to the end, the lungs go below empty and need a moment before the next
+	# hold. A racing heart shortens it.
+	steady=(aiming or glass) and (bits&BREATH)!=0 and breath>0.
+	breath=clampf(breath+(-DT*.2*(1.+heart) if steady else DT*.14*(1.-.45*heart)),-.35,1)
+	if steady and breath<=0.:breath=-.35
+	var firm:=support() if aiming or glass else 0.
+	brace=move_toward(brace,firm,DT*(3. if firm>brace else 6.))
+	var goal:float=(7.05 if running else between([4.72,2.38,1.16],posture))*(.54 if aiming else .62 if glass else 1.0)*Gear.rifles[gun].weight
 	if team==2 and r.mode==4:goal*=r.infect_speed
 	if sliding>0:
 		planar=planar.lerp(wish*speed,.026)*exp(-r.slide_drag*DT)
@@ -226,7 +270,7 @@ func predict(cmd:PackedFloat32Array,r:Dictionary)->void:
 	move(cmd,r)
 
 func packet()->PackedFloat32Array:
-	return PackedFloat32Array([life,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture])
+	return PackedFloat32Array([life,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture,int(glass),brace,heart,optic])
 
 func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 	var fresh:=life!=int(a[0])
@@ -245,6 +289,8 @@ func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 	hp=int(a[19]);respawn=a[20];protection=a[21];magazine=int(a[22]);bolt=a[23];reload=a[24]
 	score=int(a[25]);falls=int(a[26]);team=int(a[27]);out=bool(a[28]);danger=a[29]
 	gun=int(a[30]);suit=int(a[31]);wrap=int(a[32])
+	glass=bool(a[34]);brace=a[35];heart=a[36]
+	if !own:optic=int(a[37])
 	collision_layer=2 if alive() else 0
 	remote_goal=position;target_velocity=velocity;remote_age=0
 	if fresh or !alive() or !was_alive:

@@ -12,6 +12,7 @@ const DISTANCE=.75
 const RISE=.17
 # Drawn larger than life so it still reads at that distance.
 const BULLET_SIZE=1.7
+const Shots=preload("res://scripts/combat/flight.gd")
 const START=2.3
 const NUDGE=150.
 var game
@@ -35,7 +36,7 @@ var title:=""
 var shooter_id:=0
 var origin:=Vector3.ZERO
 var speed:=Vector3.ZERO
-var pull:=0.
+var pull:=Vector3.ZERO
 var flight:=1.
 var error:=Vector3.ZERO
 var target:=Vector3.ZERO
@@ -130,7 +131,7 @@ func note_shot(a:Array)->void:
 	var now:=Time.get_ticks_msec()
 	for id in shots.keys():
 		if now-shots[id].at>9000:shots.erase(id)
-	shots[a[4]]={"pid":a[0],"gun":a[1],"from":a[2],"line":a[3],"at":now}
+	shots[a[4]]={"pid":a[0],"gun":a[1],"from":a[2],"line":a[3],"wind":a[5] if a.size()>5 else Vector3.ZERO,"at":now}
 
 # Called when a hunter goes down, while the body still stands as it was hit.
 # True means the fall waits for the bullet.
@@ -178,13 +179,8 @@ func begin(shot:Dictionary,hit:Vector3,normal:Vector3,body:Dictionary,for_all:bo
 	var w=K.rifles[shot.gun]
 	var rules:Dictionary=game.session.rules
 	origin=shot.from;target=hit;facing=normal;victim=body
-	speed=shot.line*w.speed*rules.speed;pull=w.gravity*rules.drop
-	var flat:=Vector2(target.x-origin.x,target.z-origin.z).length()
-	var pace_flat:=Vector2(speed.x,speed.z).length()
-	flight=flat/pace_flat if pace_flat>speed.length()*.3 else origin.distance_to(target)/speed.length()
-	flight=maxf(flight,.002)
-	# Rounding and latency leave a few centimetres. Spread them over the path.
-	error=Vector3.ZERO;error=target-place(1.)
+	speed=shot.line*w.speed*rules.speed;pull=Shots.pull(shot.gun,rules,shot.wind)
+	solve(origin,speed,pull,hit)
 	reach=maxf(.5,origin.distance_to(target))
 	if reach>=35.:parts=[.50,.76,.62,1.35];near_end=6.
 	elif reach>=13.:parts=[.36,.46,.60,1.3];near_end=minf(5.,reach*.35)
@@ -212,6 +208,17 @@ func begin(shot:Dictionary,hit:Vector3,normal:Vector3,body:Dictionary,for_all:bo
 	frame(0.)
 	eye.make_current()
 
+# The time of flight that brings the round nearest to where it landed.
+func solve(from:Vector3,fast:Vector3,force:Vector3,hit:Vector3)->void:
+	origin=from;speed=fast;pull=force;target=hit
+	flight=origin.distance_to(target)/speed.length()
+	for i in 4:
+		var now:=speed+pull*flight
+		flight+=(target-Shots.at(origin,speed,pull,flight)).dot(now)/now.length_squared()
+	flight=maxf(flight,.002)
+	# Rounding and latency leave a few centimetres. Spread them over the path.
+	error=Vector3.ZERO;error=target-place(1.)
+
 func play(p:AudioStreamPlayer,key:String,pitch:float,volume:float)->void:
 	if game.sound.ending or !game.sound.bank.has(key):return
 	p.stream=game.sound.bank[key];p.pitch_scale=pitch;p.volume_db=volume;p.play()
@@ -219,9 +226,9 @@ func play(p:AudioStreamPlayer,key:String,pitch:float,volume:float)->void:
 # Where the bullet is after a share of its flight.
 func place(share:float)->Vector3:
 	var t:=share*flight
-	return origin+speed*t+Vector3.DOWN*pull*t*t*.5+error*share
+	return Shots.at(origin,speed,pull,t)+error*share
 func along(share:float)->Vector3:
-	return (speed+Vector3.DOWN*pull*share*flight+error/flight).normalized()
+	return (speed+pull*share*flight+error/flight).normalized()
 
 # The side of the fallen hunter with the clearest view.
 func choose_view()->void:

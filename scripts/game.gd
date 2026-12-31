@@ -37,6 +37,11 @@ var sprinting:bool=false
 var edges:int=0
 var watched_id:int=0
 var ragdolls:Array=[]
+var scope=preload("res://scripts/ui/scope.gd").new()
+var glass=preload("res://scripts/ui/glass.gd").new()
+var tells
+var glasses:bool=false
+var told_optic:int=-1
 var bullet=preload("res://scripts/combat/bullet_cam.gd").new()
 var benchmark:bool=false
 var sample_ms:Array=[]
@@ -88,6 +93,8 @@ func _ready()->void:
 	studio.hide()
 	var layer:=CanvasLayer.new()
 	add_child(layer)
+	scope.game=self
+	layer.add_child(glass);glass.setup(self)
 	hud=preload("res://scripts/ui/hud.gd").new()
 	layer.add_child(hud);hud.setup(self)
 	menu=preload("res://scripts/ui/menus.gd").new()
@@ -155,7 +162,7 @@ func clear_land()->void:
 	if field:
 		field.queue_free()
 		field=null
-	markers=null
+	markers=null;tells=null
 	if !dedicated:studio.hide()
 
 func build_land(r:Dictionary,visible_world:bool)->void:
@@ -183,6 +190,8 @@ func load_world()->void:
 		apply_settings()
 		markers=Marks.new();field.add_child(markers)
 		markers.setup(field,session)
+		tells=preload("res://scripts/combat/tells.gd").new()
+		markers.add_child(tells);tells.setup(self)
 		if field.winter:
 			var tracks=preload("res://scripts/world/tracks.gd").new()
 			markers.add_child(tracks);tracks.setup(field,session)
@@ -206,6 +215,8 @@ func start_over()->void:
 	if markers:
 		for id in markers.tracers.keys():markers.end_trace(id)
 		if !session.warm:markers.dress()
+	if tells:tells.clear()
+	glass.clear();glasses=false;told_optic=-1
 	hud.clear();hud.wheel=false
 	edges=0;stance=0;toggled=false;sprinting=false;tactical=false
 	shot_pending=0;controlled_life=-1;watched_id=0;cam.focused=-1
@@ -216,7 +227,7 @@ func strip()->void:
 	if is_instance_valid(targets):targets.queue_free()
 	targets=null
 	if markers:
-		markers.queue_free();markers=null
+		markers.queue_free();markers=null;tells=null
 		for p in session.players.values():
 			if is_instance_valid(p.mesh_body):p.mesh_body.queue_free()
 			p.mesh_body=null
@@ -237,7 +248,7 @@ func return_home()->void:
 func on_menu(kind:String)->void:
 	if kind!="browse":discovery.stop()
 	edges=0;hud.wheel=false;hud.score_visible=false;tactical=false
-	toggled=false;sprinting=false;cam.ads=false
+	toggled=false;sprinting=false;cam.ads=false;glasses=false
 	Engine.max_fps=cfg.values.cap if kind=="" else cfg.values.menu_cap
 	if kind!="":
 		cam.scope(false);scoped=false
@@ -391,9 +402,26 @@ func _input(e:InputEvent)->void:
 	if e.is_action_pressed("sprint"):sprinting=!sprinting;stance=0
 	if e.is_action_pressed("slide"):edges|=H.SLIDE;stance=0
 	if e.is_action_pressed("jump"):edges|=H.JUMP;stance=0
-	if e.is_action_pressed("fire"):edges|=H.FIRE
+	var me=session.me()
+	if e.is_action_pressed("glass"):
+		glasses=!glasses;toggled=false
+		sound.ui("glass_up" if glasses else "glass_down")
+	if e.is_action_pressed("fire"):
+		if glasses:
+			if me and me.alive() and cam.scoped:glass.find_range(me)
+		else:edges|=H.FIRE
+	if e.is_action_pressed("mark") and me and me.alive() and glasses and cam.scoped:glass.spot(me)
+	if e.is_action_pressed("throw"):edges|=H.THROW
+	for step in [["zero_up",25],["zero_down",-25]]:
+		if me and e.is_action_pressed(step[0]):
+			var next:=clampi(me.zero+step[1],50,300)
+			if next!=me.zero:
+				me.zero=next;sound.ui("dial")
+				if !cam.scoped:hud.say("Zero %d m"%next,1.1)
 	if e.is_action_pressed("reload"):edges|=H.LOAD
-	if e.is_action_pressed("aim"):toggled=!toggled
+	if e.is_action_pressed("aim"):
+		if glasses:glasses=false;sound.ui("glass_down")
+		toggled=!toggled
 	if e.is_action_pressed("zoom_in"):cam.zoom=mini(2,cam.zoom+1)
 	if e.is_action_pressed("zoom_out"):cam.zoom=maxi(0,cam.zoom-1)
 	for i in 3:
@@ -411,7 +439,9 @@ func _physics_process(_dt:float)->void:
 	if controlled_life!=p.life or cam.focused!=p.pid:
 		controlled_life=p.life
 		cam.reset(p)
-		stance=0;toggled=false
+		stance=0;toggled=false;glasses=false
+	if cam.zoom!=told_optic:
+		told_optic=cam.zoom;p.optic=cam.zoom;session.tune(cam.zoom)
 	var wish:=Vector2.ZERO
 	var keys:=0
 	cam.ads=false
@@ -422,11 +452,12 @@ func _physics_process(_dt:float)->void:
 		if Input.is_action_pressed("jump"):keys|=H.JUMP;stance=0
 		cam.ads=Input.is_action_pressed("aim") if cfg.values.hold_aim else toggled
 		if cam.ads:keys|=H.ADS
+		elif glasses:keys|=H.GLASS
 		if Input.is_action_pressed("breath"):keys|=H.BREATH
 	edges=0
 	var cmd:=PackedFloat32Array([0,0,wish.x,wish.y,cam.yaw+cam.sway.x,cam.pitch+cam.sway.y,stance,keys])
-	if (keys&H.FIRE) and cfg.values.view==1 and !cam.scoped and cam.chase_distance>.001:
-		var target:Vector3=cam.shot_target(p)
+	if keys&H.FIRE:
+		var target:Vector3=cam.aim_point(p,session.rules)
 		if session.rules.get("aligned_strafe",false):
 			cmd.append_array(PackedFloat32Array([target.x,target.y,target.z]))
 		else:
@@ -463,6 +494,7 @@ func event(kind:String,a:Array)->void:
 		"shot","predicted":
 			if kind=="shot":
 				markers.trace(a)
+				tells.shot(a)
 				bullet.note_shot(a)
 			if p==session.me():
 				if kind=="shot" and !session.is_host and shot_pending>0:
@@ -471,6 +503,13 @@ func event(kind:String,a:Array)->void:
 				cam.fire(a[1])
 			if p and is_instance_valid(p.mesh_body):p.mesh_body.gun_view.fire()
 			sound.shot(a[2],a[3],cam.position,a[1],p==session.me(),K.rifles[a[1]].speed*session.rules.speed,cam.get_world_3d().direct_space_state)
+		"stone":
+			tells.throw_stone(a)
+			whisper("stone_throw",a[1],-8.)
+		"stone_land":whisper("stone_land",a[0],-2.)
+		"mark":
+			glass.note(a)
+			sound.ui("mark")
 		"reload":
 			if p:sound.reload_at(p.eye_pos(),p.gun,p==session.me())
 		"impact":
@@ -493,6 +532,10 @@ func event(kind:String,a:Array)->void:
 			if is_instance_valid(q.mesh_body):
 				var sk=q.mesh_body.fall(field,q.velocity,session.rules.ragtime)
 				keep_ragdoll(sk);bullet.note_rag(sk)
+
+# Sounds that may not be there yet.
+func whisper(key:String,at:Vector3,vol:float)->void:
+	if sound.bank.has(key) or sound.bank.has(key+"0"):sound.emit(key if sound.bank.has(key) else key+"0",at,vol)
 
 func keep_ragdoll(sk)->void:
 	ragdolls=ragdolls.filter(func(o):return is_instance_valid(o))

@@ -4,6 +4,8 @@ const H=preload("res://scripts/movement/hunter.gd")
 const K=preload("res://resources/kit.gd")
 const Gun=preload("res://scripts/combat/rifle.gd")
 const LEVELS=[4,8,12]
+const Shots=preload("res://scripts/combat/flight.gd")
+const GLASS_POWER=8.
 const SCALE=.19
 var weapon=Gun.new()
 var cfg
@@ -17,6 +19,12 @@ var height:float=1.65
 var ads:bool=false
 var kick:float=0
 var sway:Vector2
+# Binoculars on their way up, 0 to 1.
+var glass:float=0
+# Steadiness of the hands, and the running time of breath and pulse.
+var unrest:float=.0016
+var lungs:float=0
+var pulse:float=0
 var gait:float=0
 var gait_gain:float=0
 var time:float=0
@@ -49,14 +57,14 @@ func _ready()->void:
 
 func reset(p)->void:
 	yaw=p.yaw;pitch=p.pitch
-	sway=Vector2.ZERO;kick=0;aim=0;ads=false
+	sway=Vector2.ZERO;kick=0;aim=0;ads=false;glass=0
 	power=1;chase_distance=0
 	focus_life=p.life;focused=p.pid
 	height=p.eye_height()
 
 func turn(diff:Vector2)->void:
 	var v=cfg.values
-	var rate:float=.00216*v.sensitivity*lerpf(1,v.ads_sens,aim)/power
+	var rate:float=.00216*v.sensitivity*lerpf(1,v.ads_sens,maxf(aim,glass))/power
 	yaw=wrapf(yaw-diff.x*rate,-PI,PI)
 	pitch=clampf(pitch+diff.y*rate*(1 if v.invert else -1),-1.46,1.46)
 
@@ -86,6 +94,27 @@ func shot_target(p)->Vector3:
 	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
 	return query.to if hit.is_empty() else hit.position
 
+# The point sent with a shot: what lies under the crosshair, raised for the zero
+# on the dial. The host still launches from its own eye and flies the round.
+func aim_point(p,rules:Dictionary)->Vector3:
+	var line:=-Basis.from_euler(Vector3(pitch+sway.y,yaw+sway.x,0)).z*1000.
+	if cfg.values.view==1 and !scoped and chase_distance>.001:line=shot_target(p)-p.eye_pos()
+	return p.eye_pos()+Shots.lift(line,Shots.rise(p.gun,rules,p.zero))
+
+# Drift of the hands in radians. Stance, walking, a racing heart and empty lungs
+# widen it; a rest or a held breath narrows it.
+func tremor(dt:float,p,share:float)->Vector2:
+	var speed:=Vector2(p.velocity.x,p.velocity.z).length()
+	var wide:float=p.between([.0017,.0011,.0008],p.posture)*(1.+1.2*p.heart)*(1.+.3*minf(speed,5.))
+	wide*=lerpf(1.,.34,p.brace)*(.2 if p.steady else 1.55 if p.breath<0. else 1.)
+	unrest=lerpf(unrest,wide,1.-exp(-dt*(9. if p.steady else 3.5)))
+	lungs+=dt*TAU*(0. if p.steady else .23+.32*p.heart)
+	pulse+=dt*(1.05+1.35*p.heart)
+	var beat:=fposmod(pulse,1.)
+	var at:=Vector2(.62*sin(time*.83)+.38*sin(time*1.91+1.3),.66*sin(lungs)+.34*sin(time*1.37+.5))*unrest
+	at.y+=exp(-beat*7.)*sin(beat*18.)*.00009*(1.+3.*p.heart)*lerpf(1.,.5,p.brace)
+	return at*share
+
 func frame(dt:float,p,local:bool)->void:
 	if focused!=p.pid or focus_life!=p.life:reset(p)
 	var v=cfg.values
@@ -100,11 +129,13 @@ func frame(dt:float,p,local:bool)->void:
 	kick*=exp(-dt*11)
 	aim=move_toward(aim,1 if aiming else 0,dt/w.aim_time)
 	var eased:=smoothstep(0,1,aim)
-	power=lerpf(power,lerpf(1,LEVELS[zoom],eased),1-exp(-dt*32))
+	glass=move_toward(glass,1. if local and alive and p.glass else 0.,dt/.24)
+	var lifted:=glass>.55
+	power=lerpf(power,GLASS_POWER if lifted else lerpf(1,LEVELS[zoom],eased),1-exp(-dt*32))
 	if absf(power-1)<.002:power=1
 	fov=optic_fov(v.fov,power)
-	scope(aim>.71 and alive)
-	sway=Vector2(sin(time*1.87),cos(time*2.48))*(.0015 if !p.steady else .00018)*eased
+	scope((aim>.71 or lifted) and alive)
+	sway=tremor(dt,p,maxf(eased,smoothstep(0.,1.,glass)))
 	sway.y+=kick
 	var look:=Vector3(pitch+sway.y,yaw+sway.x,0) if local else Vector3(p.elevation,p.facing,0)
 	# Weight shifts from side to side while the body changes stance. Roll turns
@@ -119,7 +150,7 @@ func frame(dt:float,p,local:bool)->void:
 	position=eye
 	var bob:float=gait_gain*v.bob*(1-eased)
 	if third and !scoped:
-		var offset:=shoulder_axis(basis)*(1.-smoothstep(0.,.71,aim))
+		var offset:=shoulder_axis(basis)*(1.-smoothstep(0.,.71,maxf(aim,glass)))
 		# Sweep a small volume so the near plane clears trunks and cabin corners.
 		# Retract on contact and ease back without rotating the player's view.
 		boom.transform=Transform3D(Basis.IDENTITY,eye)

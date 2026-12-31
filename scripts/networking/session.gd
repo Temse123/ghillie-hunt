@@ -4,6 +4,8 @@ const R=preload("res://resources/rules.gd")
 const K=preload("res://resources/kit.gd")
 const Match=preload("res://scripts/game_modes/match.gd")
 const Shots=preload("res://scripts/combat/flight.gd")
+const Air=preload("res://scripts/combat/wind.gd")
+const Stone=preload("res://scripts/combat/stone.gd")
 const Pawn=preload("res://scenes/hunter.tscn")
 const H=preload("res://scripts/movement/hunter.gd")
 const PORT=29836
@@ -44,6 +46,10 @@ var squad:=Node3D.new()
 var match_state
 var land
 var flight:=Shots.new()
+var stones:=Stone.new()
+# Seconds that run the same on every machine, for the wind. Starts anywhere, so no
+# two matches blow alike.
+var clock:float=randf()*9000.
 var sequence:int=0
 var ticks:int=0
 var ping:int=0
@@ -198,7 +204,7 @@ func leave(reason:String="")->void:
 	multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
 	for p in squad.get_children():p.queue_free()
 	players.clear();people.clear();loaded=false;stage="home";match_state=null
-	flight.rounds.clear();last_cmds.clear();free_animals();latest_snapshot.clear()
+	flight.rounds.clear();stones.flying.clear();last_cmds.clear();free_animals();latest_snapshot.clear()
 	is_host=false;dedicated=false;warm=false;countdown=0;plates=[]
 	closed.emit(reason)
 
@@ -304,7 +310,7 @@ func begin_match()->void:
 		p.team=2 if rules.mode==4 and !people[id].loaded else people[id].team
 		p.hp=0;p.collision_layer=0;p.queued.clear()
 	warm=false;plates=[]
-	flight.rounds.clear();last_cmds.clear()
+	flight.rounds.clear();stones.flying.clear();last_cmds.clear()
 	match_state=Match.new(rules,players,broadcast,deploy)
 	start_round()
 	before.clear()
@@ -347,7 +353,7 @@ func close_warmup()->void:
 func begin_level(config:Dictionary,practice:bool,number:int)->void:
 	rules=config;loaded=false;stage="loading";timeout=0
 	warm=practice;level=number;countdown=0;plates=[]
-	flight.rounds.clear();latest_snapshot.clear()
+	flight.rounds.clear();stones.flying.clear();latest_snapshot.clear()
 	match_state=Match.new(rules,players,broadcast,deploy)
 	if warm:match_state.phase="practice"
 	stage_changed.emit()
@@ -402,7 +408,7 @@ func check_loaded()->void:
 	enter_field.rpc(rules,false,[])
 
 func start_round()->void:
-	flight.rounds.clear()
+	flight.rounds.clear();stones.flying.clear()
 	for id in people:players[id].out=!people[id].loaded
 	match_state.start()
 	for id in people:
@@ -417,7 +423,7 @@ func enter_field(config:Dictionary,practice:bool,layout:Array)->void:
 		# This also moves people from warm-up into the match.
 		if warm!=practice or !match_state:match_state=Match.new(rules,players,broadcast,deploy)
 		if practice:match_state.phase="practice"
-		flight.rounds.clear();latest_snapshot.clear()
+		flight.rounds.clear();stones.flying.clear();latest_snapshot.clear()
 	warm=practice;plates=layout;countdown=0
 	stage="field";last_life=-1;last_cmds.clear()
 	fresh.emit()
@@ -436,7 +442,7 @@ func back_lobby()->void:
 
 @rpc("authority","call_local","reliable")
 func results_done()->void:
-	stage="lobby";loaded=false;match_state=null;warm=false;countdown=0;plates=[];free_animals();flight.rounds.clear()
+	stage="lobby";loaded=false;match_state=null;warm=false;countdown=0;plates=[];free_animals();flight.rounds.clear();stones.flying.clear()
 	stage_changed.emit()
 
 # Hand the animals back to this machine when a match ends.
@@ -515,7 +521,7 @@ func action(input:PackedFloat32Array)->void:
 		step_actor(p,input)
 	else:
 		p.predict(input,rules)
-		if int(input[7])&H.FIRE and p.bolt<=0 and p.reload<=0 and p.magazine>0:
+		if int(input[7])&H.FIRE and !p.glass and p.bolt<=0 and p.reload<=0 and p.magazine>0:
 			p.bolt=K.rifles[p.gun].cycle
 			effect.emit("predicted",[local_id,p.gun,p.eye_pos(),p.shot_dir(input)])
 		last_cmds.append(input)
@@ -532,7 +538,7 @@ func commands(cmds:Array)->void:
 		if !is_finite(cmd[0]) or int(cmd[0])<=p.latest or cmd[1]!=p.life or p.queued.size()>=10:continue
 		if !Vector3(cmd[2],cmd[3],cmd[4]).is_finite() or !Vector3(cmd[5],cmd[6],cmd[7]).is_finite():continue
 		if absf(cmd[2])>1 or absf(cmd[3])>1 or absf(cmd[4])>1000 or absf(cmd[5])>1.55:continue
-		if cmd[6]<0 or cmd[6]>2 or cmd[7]<0 or cmd[7]>127:continue
+		if cmd[6]<0 or cmd[6]>2 or cmd[7]<0 or cmd[7]>511:continue
 		if cmd.size()==11:
 			if !(int(cmd[7])&H.FIRE) or !Vector3(cmd[8],cmd[9],cmd[10]).is_finite():continue
 		p.latest=int(cmd[0]);p.queued.append(cmd);p.last_seen=Time.get_ticks_msec()
@@ -544,15 +550,55 @@ func step_actor(p,cmd:PackedFloat32Array)->void:
 	if (bits&H.LOAD) and p.reload<=0 and p.magazine<p.full(rules):
 		p.reload=w.reload_time
 		broadcast("reload",[p.pid])
-	if (bits&H.FIRE) and p.reload<=0 and p.bolt<=0 and p.magazine>0:
+	if (bits&H.FIRE) and !p.glass and p.reload<=0 and p.bolt<=0 and p.magazine>0:
 		p.magazine-=1;p.bolt=w.cycle;p.since_shot=0;p.protection=0
 		if p.magazine==0:p.reload=w.reload_time
 		var lag:float=0
 		if p.pid!=1 and net.get_peer(p.pid):lag=net.get_peer(p.pid).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)*.0005
 		var line:Vector3=p.shot_dir(cmd)
-		var shot:=flight.launch(p,land.get_world_3d(),rules,lag,line)
+		var gust:=Air.at(rules,clock)
+		var shot:=flight.launch(p,land.get_world_3d(),rules,lag,line,gust)
 		land.fauna.noise(p.eye_pos(),75.)
-		broadcast("shot",[p.pid,p.gun,p.eye_pos(),line,shot.id])
+		broadcast("shot",[p.pid,p.gun,p.eye_pos(),line,shot.id,gust])
+	if (bits&H.THROW) and p.throw_wait<=0 and !p.aiming and !p.glass and p.reload<=0:
+		p.throw_wait=Stone.WAIT
+		var cast:Array=Stone.throw_line(p)
+		stones.launch(p.pid,cast[0],cast[1])
+		broadcast("stone",[p.pid,cast[0],cast[1]])
+
+func stone_down(at:Vector3)->void:
+	for id in ["startle","noise"]:
+		if land.fauna.has_method(id):land.fauna.call(id,at,15.);break
+	broadcast("stone_land",[at])
+
+# How far the scope is turned up. Only used to decide who can see it glint.
+func tune(level:int)->void:
+	if is_host:set_optic(1,level)
+	elif active:tune_scope.rpc_id(1,level)
+@rpc("any_peer","call_remote","reliable")
+func tune_scope(level:int)->void:
+	if is_host:set_optic(multiplayer.get_remote_sender_id(),level)
+func set_optic(id:int,level:int)->void:
+	if players.has(id):players[id].optic=clampi(level,0,2)
+
+# A spot for the sender's own side. The host passes it to nobody else.
+func mark(at:Vector3)->void:
+	if is_host:set_mark(1,at)
+	elif active:spot_mark.rpc_id(1,at)
+@rpc("any_peer","call_remote","reliable")
+func spot_mark(at:Vector3)->void:
+	if is_host:set_mark(multiplayer.get_remote_sender_id(),at)
+func set_mark(id:int,at:Vector3)->void:
+	var p=players.get(id)
+	if stage!="field" or p==null or !p.alive() or !at.is_finite():return
+	if ticks-p.marked<30 or at.distance_to(p.position)>600.:return
+	p.marked=ticks
+	for pid in people:
+		var mate=players.get(pid)
+		if mate==null or pid!=id and (p.team==0 or mate.team!=p.team):continue
+		if pid==1:
+			if !dedicated:effect.emit("mark",[id,at])
+		elif people[pid].loaded:message.rpc_id(pid,"mark",[id,at])
 
 func impact(projectile:Dictionary,d:Dictionary)->void:
 	var target=d.collider
@@ -578,6 +624,8 @@ func simulate()->void:
 			broadcast("note",["A player did not finish loading"])
 	if stage!="field" or departed:return
 	ticks+=1
+	clock+=H.DT
+	Air.now=Air.at(rules,clock)
 	if !is_host:
 		match_state.left=maxf(0,match_state.left-H.DT)
 		match_state.advance_clock(H.DT)
@@ -594,6 +642,7 @@ func simulate()->void:
 			if Time.get_ticks_msec()-p.last_seen>260:
 				p.move(PackedFloat32Array([p.command,p.life,0,0,p.yaw,p.pitch,p.stance,0]),rules)
 		flight.advance(H.DT,impact)
+		if !stones.flying.is_empty():stones.advance(H.DT,land.get_world_3d().direct_space_state,stone_down)
 	match_state.tick(H.DT)
 	if match_state.phase=="over" and match_state.left<=0:
 		back_lobby();return
@@ -614,12 +663,13 @@ func simulate()->void:
 			for pid in frames:
 				var mate=players[pid]
 				if dest.out or dest.team==mate.team and dest.team!=0 or dest.position.distance_squared_to(mate.position)<90000 or ticks%12<3:nearby[pid]=frames[pid]
-			update.rpc_id(id,match_state.snapshot(),nearby)
+			update.rpc_id(id,match_state.snapshot()+[clock],nearby)
 
 @rpc("authority","call_remote","unreliable_ordered",3)
 func update(info:Array,frames:Dictionary)->void:
 	# Late packets from before the match, or after it, no longer apply.
 	if stage!="field" or !match_state or (info[0]=="practice")!=warm:return
+	clock=float(info.pop_back())+ping*.0005
 	match_state.receive(info)
 	for id in frames:
 		if players.has(id):players[id].reconcile(frames[id],id==local_id,rules)
