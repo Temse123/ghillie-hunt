@@ -31,7 +31,6 @@ def put(out, at, y, g=1.):
     i = int(round(at * R)); y = y[max(0, -i):]; i = max(0, i); m = min(len(y), len(out) - i)
     if m > 0: out[i:i + m] += y[:m] * g
 def wob(k): return rng.uniform(1 - k, 1 + k)
-def low(y, f): return lp(hp(y, f), 1e3)
 def soft_ends(y, a=.0004, b=.03):
     y = y.copy(); n = int(a * R); m = int(b * R)
     y[:n] *= np.linspace(0, 1, n); y[-m:] *= np.cos(np.linspace(0, np.pi / 2, m)) ** 2
@@ -72,9 +71,13 @@ def land(out, at, y, g):
     """Place a contact by its peak instead of its start."""
     put(out, at - np.abs(y).argmax() / R, y, g)
 
+def rest(y):
+    """Close the last part of a decaying tone, so cutting it off never clicks."""
+    n = min(len(y) // 3, int(.030 * R)); y[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
+    return y
 def ring(freqs, decays, gains, d):
     t = secs(d)
-    return sum(g * np.sin(2 * np.pi * f * t + rng.random() * 6) * np.exp(-t / k) for f, k, g in zip(freqs, decays, gains))
+    return rest(sum(g * np.sin(2 * np.pi * f * t + rng.random() * 6) * np.exp(-t / k) for f, k, g in zip(freqs, decays, gains)))
 def tick(base, d=.09, bright=1., body=.25):
     """Steel on steel: a sharp contact, then a few stiff modes."""
     m = base * np.array([1, 1.71, 2.63, 3.98, 5.4]) * rng.uniform(.98, 1.02, 5)
@@ -82,7 +85,7 @@ def tick(base, d=.09, bright=1., body=.25):
     y += hp(noise(d), 2200) * np.exp(-secs(d) / .0022) * 1.1 * bright
     y += lp(noise(d), 700) * np.exp(-secs(d) / .012) * body * 5
     return unit(y)
-def thud(d, f, k): t = secs(d); return np.sin(2 * np.pi * np.cumsum(f * (1 + .9 * np.exp(-t / .012))) / R) * np.minimum(1, t / .002) * np.exp(-t / k)
+def thud(d, f, k): t = secs(d); return rest(np.sin(2 * np.pi * np.cumsum(f * (1 + .9 * np.exp(-t / .012))) / R) * np.minimum(1, t / .002) * np.exp(-t / k))
 def crunch(d, count, lo, hi, spread, start=0.):
     y = np.zeros(int(d * R))
     for _ in range(count):
@@ -90,9 +93,14 @@ def crunch(d, count, lo, hi, spread, start=0.):
         put(y, at, bp(rng.normal(size=len(n)), lo * rng.uniform(.8, 1.4), min(hi, 15000) * rng.uniform(.6, 1), 1) * np.exp(-n / k), rng.uniform(.15, 1))
     return unit(y)
 def rustle(d, lo, hi, rate=14):
-    """Cloth: noise that catches and slips."""
-    y = bp(noise(d), lo, hi); gate = lp(np.abs(noise(d + .2)), rate * 2)[int(.2 * R):][:len(y)]
-    return unit(y * gate * np.sin(np.pi * np.clip(secs(d) / d, 0, 1)) ** .8)
+    """Cloth: folds that catch, slip and let go, each a little scuff of its own."""
+    n = int(d * R); y = np.zeros(n); lead = int(.3 * R)
+    for low_, high_, speed, g in ((lo, hi * .55, rate, 1.), (lo * 2, hi, rate * 2.2, .55)):
+        drag = lp(noise(d + .3), speed)[lead:][:n]; drag = np.clip(drag / drag.std() * .6 + .25, 0, None) ** 1.6
+        y += pad(bp(noise(d), low_, high_, 1), n) * drag * g
+    for _ in range(int(d * 45)):
+        k = secs(rng.uniform(.004, .014)); put(y, rng.uniform(.05, .85) * d, bp(rng.normal(size=len(k)), lo * 1.5, hi * 1.3, 1) * np.sin(np.pi * k / k[-1]) ** 2, rng.uniform(.3, 1.3))
+    return unit(y * np.sin(np.pi * np.clip(secs(d) / d, 0, 1)) ** .7)
 def slide(d, lo, hi, grit=70):
     """Steel sliding on steel. Speed follows the hand: slow, fast, slow."""
     t = secs(d); speed = np.sin(np.pi * t / d)
@@ -110,9 +118,9 @@ GUNS = [
     # Alder: a full, round sporter with a clean crack.
     dict(lvl=[.10, .34, .80, 1.0, 1.0, .92, .80, .66, .46], k=[150, 130, 92, 66, 48, 34, 23, 14, 8], pulse=1.5, low=(150, 60, .100, .85), crack=1.0, steel=1750, drive=1.5, body=.44, rec=.55, brake=0),
     # Merlin: short barrel and a brake. Sharp, tight and quick to stop.
-    dict(lvl=[.05, .22, .62, .84, 1.0, 1.15, 1.1, .98, .74], k=[95, 80, 58, 44, 33, 26, 18, 12, 8], pulse=.9, low=(190, 74, .062, .80), crack=1.1, steel=2350, drive=1.7, body=.56, rec=.50, brake=1),
+    dict(lvl=[.05, .22, .62, .84, 1.0, 1.15, 1.1, .98, .74], k=[95, 80, 58, 44, 33, 26, 18, 12, 8], pulse=.9, low=(190, 74, .062, .80), crack=1.1, steel=2350, drive=1.7, body=.46, rec=.50, brake=1),
     # Cairn: a magnum. The most air, the longest push and a second shove behind it.
-    dict(lvl=[.18, .52, 1.05, 1.1, .95, .84, .74, .62, .46], k=[240, 200, 140, 98, 68, 46, 30, 17, 9], pulse=2.5, low=(140, 52, .150, 1.15), crack=1.15, steel=1380, drive=1.9, body=.48, rec=.60, brake=2),
+    dict(lvl=[.18, .52, 1.05, 1.1, .95, .84, .74, .62, .46], k=[240, 200, 140, 98, 68, 46, 30, 17, 9], pulse=2.5, low=(140, 52, .150, 1.15), crack=1.15, steel=1380, drive=1.9, body=.54, rec=.60, brake=2),
     # The two extra sounds from the settings page: Dry and Muted.
     dict(lvl=[.05, .20, .5, .8, .95, 1.0, .9, .74, .55], k=[60, 55, 44, 34, 26, 20, 14, 10, 7], pulse=1.0, low=(200, 88, .045, .7), crack=1.2, steel=2500, drive=1.4, body=.36, rec=.45, brake=0),
     dict(lvl=[.12, .40, .8, .8, .6, .40, .25, .14, .07], k=[120, 105, 80, 60, 46, 36, 26, 16, 9], pulse=3.2, low=(105, 52, .10, .9), crack=.22, steel=1500, drive=1.1, body=.3, rec=.40, brake=0)]
@@ -147,9 +155,9 @@ def shot(i, d=1.15):
     edge += hp(noise(d), 3000, 3) * np.exp(-t / .0021) * .42 + bp(noise(d), 1500, 6000) * np.exp(-t / .0065) * .22
     y = y * g["body"] / loud(y) + edge * g["crack"] * .85
     act = np.zeros(len(t)); put(act, .0145 * wob(.1), tick(g["steel"], .13, .9, .1), .055); put(act, .034 * wob(.1), tick(g["steel"] * .63, .11, .6, .1), .03)
-    return (y + act) * np.exp(-np.maximum(0, t - .55) / .16)
+    return match((y + act) * np.exp(-np.maximum(0, t - .55) / .16), g["body"] * .74) * .97
 for i in range(5):
-    for v in range(3): make(f"rifles/report{i}{'abc'[v]}", .97, lambda: shot(i), .1)
+    for v in range(3): make(f"rifles/report{i}{'abc'[v]}", 0, lambda: shot(i), .1)
 
 # --- Through the air ------------------------------------------------------
 def travel(y, metres, seat=1.):
@@ -166,7 +174,7 @@ def travel(y, metres, seat=1.):
         at = rng.exponential(spread) + .0012
         if at < .49: ir[int(at * R)] += rng.normal() * min(1.4, .35 + metres / 260) * np.exp(-at / (spread * 2.2)) / np.sqrt(hits) * 1.4
     ir[0] = 0.; ir = hp(ir, 260); ir[0] = 1.     # Lows bend round a trunk, so only the rest scatters.
-    return lp(match(fftconvolve(y, ir)[:n], .26), 16000 if metres < 100 else 7000)
+    return .90 * lp(match(fftconvolve(y, ir)[:n], .26), 16000 if metres < 100 else 7000)
 for i in range(3):
     for name, metres in (("mid", 65), ("far", 140), ("dist", 270)):
         for v in range(3): make(f"rifles/{name}{i}{'abc'[v]}", 0, lambda: travel(shot(i), metres), .15)
@@ -312,11 +320,11 @@ for v in range(2):
 make("rifles/flesh", .8, lambda: hit("body"))
 def confirm(down):
     """Only the shooter hears this: a dull knock with a small dry tick on top. Down adds one low note."""
-    d = .62 if down else .20; y = np.zeros(int(d * R)); t = secs(d)
+    d = .75 if down else .24; y = np.zeros(int(d * R)); t = secs(d)
     y += thud(d, 128, .030) * 1.1 + bp(noise(d), 1700, 5200) * np.exp(-t / .0032) * .55 + ring([1240], [.010], [.35], d)
     if down:
         put(y, .072, thud(.4, 92, .055), 1.); put(y, .072, bp(noise(.05), 1300, 4200) * np.exp(-secs(.05) / .004), .45)
-        put(y, .072, ring([392, 587], [.13, .09], [.5, .26], .5) * np.minimum(1, secs(.5) / .004), .8)
+        put(y, .072, ring([392, 587], [.13, .09], [.5, .26], .67) * np.minimum(1, secs(.67) / .004), .8)
     return y
 make("ui/hit", .7, lambda: confirm(False)); make("ui/tag", .8, lambda: confirm(True))
 
@@ -385,14 +393,14 @@ def crows():
 for v in range(2): make(f"gear/crows{v}", .7, crows)
 
 # --- The marksman's own cues ----------------------------------------------
-def tone(d, f, k, a=.004): t = secs(d); return (np.sin(2 * np.pi * f * t) + .12 * np.sin(4 * np.pi * f * t)) * np.minimum(1, t / a) * np.exp(-t / k)
+def tone(d, f, k, a=.004): t = secs(d); return rest((np.sin(2 * np.pi * f * t) + .12 * np.sin(4 * np.pi * f * t)) * np.minimum(1, t / a) * np.exp(-t / k))
 def squelch(d): t = secs(d); return bp(noise(d), 700, 2700) * np.minimum(1, t / .003) * np.minimum(1, (d - t) / .006)
 def cue(d, parts):
     y = np.zeros(int(d * R))
     for at, x, g in parts: put(y, at, x, g)
     return y
 make("ui/range", .34, lambda: cue(.22, [(0, tick(2600, .04, .7, .1), .5), (.03, tone(.16, 1760, .035, .002), .6)]))
-make("ui/mark", .36, lambda: cue(.34, [(0, squelch(.035), .35), (.05, tone(.12, 988, .05), .8), (.13, tone(.18, 988, .05), .6), (.27, squelch(.03), .2)]))
-make("ui/contract", .55, lambda: cue(1.3, [(0, squelch(.07), .20), (.09, thud(.7, 62, .13), 1.), (.09, lp(noise(.3), 300) * np.exp(-secs(.3) / .05), .6), (.09, tone(1., 220, .24), .22), (.34, thud(.7, 55, .15), .9), (.34, tone(.9, 165, .26), .24), (.62, squelch(.04), .10)]))
-make("ui/medal", .5, lambda: cue(1.5, [(0, tick(1900, .08, .8, .3), .30), (.0, thud(.4, 74, .09), .7), (.0, ring([440, 663, 1108, 1763], [.36, .28, .16, .08], [.5, .34, .15, .06], 1.4), .7), (.14, ring([660, 994, 1660], [.42, .30, .14], [.42, .24, .09], 1.3), .7)]))
+make("ui/mark", .36, lambda: cue(.34, [(0, squelch(.035), .35), (.05, tone(.2, 988, .035), .8), (.13, tone(.2, 988, .045), .6), (.27, squelch(.03), .2)]))
+make("ui/contract", .55, lambda: cue(1.5, [(0, squelch(.07), .20), (.09, thud(.7, 62, .13), 1.), (.09, lp(noise(.3), 300) * np.exp(-secs(.3) / .05), .6), (.09, tone(1.35, 220, .24), .22), (.34, thud(.7, 55, .15), .9), (.34, tone(1.15, 165, .24), .24), (.62, squelch(.04), .10)]))
+make("ui/medal", .5, lambda: cue(1.9, [(0, tick(1900, .08, .8, .3), .30), (.0, thud(.4, 74, .09), .7), (.0, ring([440, 663, 1108, 1763], [.36, .28, .16, .08], [.5, .34, .15, .06], 1.9), .7), (.14, ring([660, 994, 1660], [.42, .30, .14], [.42, .24, .09], 1.75), .7)]))
 print("done")

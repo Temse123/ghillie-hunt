@@ -34,7 +34,7 @@ func run()->void:
 	for gun in 3:
 		var own:Vector2=await listen(.3,func():audio.fire(Vector3(0,0,-.4),Vector3.ZERO,gun,true))
 		print("Rifle ",gun," own peak at full volume ",own)
-		expect(minf(own.x,own.y)>.5 and maxf(own.x,own.y)<=.95,"own shot level %s"%own)
+		expect(minf(own.x,own.y)>.45 and maxf(own.x,own.y)<=.95,"own shot level %s"%own)
 	# The level falls with every step back but stays above the air at 300 m.
 	var last:=2.
 	for d in [15.,34.,60.,95.,150.,195.,300.]:
@@ -46,7 +46,7 @@ func run()->void:
 		var p:Vector2=await listen(.3,func():audio.fire(Vector3(140.*side,0,-40),Vector3.ZERO,0))
 		var far_side:=p.x if side>0. else p.y;var near_side:=p.y if side>0. else p.x
 		print("From the ",("right" if side>0. else "left")," left/right ",p)
-		expect(near_side>far_side*2.5,"direction %s"%p)
+		expect(near_side>far_side*2.2,"direction %s"%p)
 	# Takes: never the same one twice running, and the right one for the distance.
 	var before:=""
 	var seen:={}

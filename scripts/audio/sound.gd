@@ -5,7 +5,7 @@ const NORMAL_MAX_DB=3.0
 # Which recording of a shot to use, by the last metre it covers.
 const BANDS=[["report",36.],["mid",100.],["far",200.],["dist",INF]]
 # Your own rifle, close to your ear: gain for each model, and for the echo behind it.
-const OWN_DB=[-1.6,-2.2,-.6,-2.6,-7.]
+const OWN_DB=[-3.,-3.6,-2.4,-3.6,-8.]
 const ECHO_DB={"woods":-.5,"open":-.5,"built":-1.5,"snow":-6.}
 # A bigger charge shakes a lower note out of the same valley.
 const ECHO_PITCH=[1.,1.1,.88,1.12,1.02]
@@ -270,7 +270,7 @@ func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false)->void:
 		var e:=echoes[echo_at]
 		e.stop();e.stream=bank[echo];e.global_position=pos
 		e.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED;e.max_distance=0.
-		e.panning_strength=.35;e.pitch_scale=ECHO_PITCH[gun]*randf_range(.97,1.03)
+		e.panning_strength=.9;e.pitch_scale=ECHO_PITCH[gun]*randf_range(.97,1.03)
 		e.attenuation_filter_cutoff_hz=3000.;e.attenuation_filter_db=-minf(20.,d*.07)
 		# The echo falls away more slowly than the shot itself.
 		e.volume_db=vol+ECHO_DB[where]-3.+minf(4.,d*.02);e.max_db=3.
