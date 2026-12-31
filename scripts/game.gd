@@ -399,11 +399,14 @@ func _input(e:InputEvent)->void:
 		if !probing:cfg.save()
 	if e.is_action_pressed("crouch"):stance=0 if stance==1 else 1
 	if e.is_action_pressed("prone"):stance=0 if stance==2 else 2
-	if e.is_action_pressed("sprint"):sprinting=!sprinting;stance=0
+	if e.is_action_pressed("sprint"):
+		sprinting=!sprinting;stance=0
+		# Nobody runs with binoculars at the eyes.
+		if glasses:glasses=false;sound.ui("glass_down")
 	if e.is_action_pressed("slide"):edges|=H.SLIDE;stance=0
 	if e.is_action_pressed("jump"):edges|=H.JUMP;stance=0
 	var me=session.me()
-	if e.is_action_pressed("glass"):
+	if e.is_action_pressed("glass") and me and me.alive():
 		glasses=!glasses;toggled=false
 		sound.ui("glass_up" if glasses else "glass_down")
 	if e.is_action_pressed("fire"):
