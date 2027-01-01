@@ -8,6 +8,7 @@ const Air=preload("res://scripts/combat/wind.gd")
 const Stone=preload("res://scripts/combat/stone.gd")
 const Pawn=preload("res://scenes/hunter.tscn")
 const H=preload("res://scripts/movement/hunter.gd")
+const Wire=preload("res://scripts/networking/wire.gd")
 const PORT=29836
 const DENY="The lobby is full or the room password is incorrect."
 signal lobby_changed
@@ -17,6 +18,8 @@ signal closed(reason:String)
 signal effect(kind:String,data:Array)
 # The field starts over: entering it, or going from warm-up to the match.
 signal fresh
+# Somebody should look for the room with this code.
+signal wanted(code:String)
 # Practice on the map while people arrive. Remote functions are numbered by name,
 # so names of new ones must sort after "reject" for older builds to be turned away.
 const COUNT=5.0
@@ -53,6 +56,37 @@ var clock:float=randf()*9000.
 var sequence:int=0
 var ticks:int=0
 var ping:int=0
+# Share of packets that got lost, and seconds since the host was last heard.
+var loss:float=0
+var silence:float=0
+# What the connecting page says.
+var progress:String=""
+# Ways to reach the host that are still to be tried, and the port to do it from.
+var ways:Array=[]
+var way_port:int=0
+var way_time:float=10.
+var seeking:bool=false
+var room_code:String=""
+# A closed room that still has goodbyes to deliver.
+var parting:ENetMultiplayerPeer
+var part_time:float=0
+# Names this PC to the host, so a dropped player gets their place back.
+var token:String=Crypto.new().generate_random_bytes(12).hex_encode()
+var keys:Dictionary={}
+var gone:Dictionary={}
+# Left on purpose, so nobody waits for them.
+var polite:Dictionary={}
+var news:Array=[]
+var returning:int=0
+var broke_at:int=0
+var again:float=0
+# The host's time on this PC, and how far behind it others are shown.
+var offset:float=INF
+var jitter:float=0
+var delay:float=.07
+var spoken:int=0
+var loud:int=0
+var loud_mark:int=0
 var last_life:int=-1
 var last_cmds:Array=[]
 var loaded:bool=false
@@ -76,8 +110,9 @@ func _ready()->void:
 		if is_instance_valid(p.mesh_body):p.mesh_body.queue_free()
 		players.erase(p.pid))
 	multiplayer.connected_to_server.connect(handshake)
-	multiplayer.connection_failed.connect(func():leave("Could not reach the host. Check the IP address and UDP port."))
-	multiplayer.server_disconnected.connect(func():leave("Host disconnected. Use Join to reconnect."))
+	# Later in the same frame, so a goodbye from the host is read first.
+	multiplayer.connection_failed.connect(next_way,CONNECT_DEFERRED)
+	multiplayer.server_disconnected.connect(dropped,CONNECT_DEFERRED)
 	multiplayer.peer_disconnected.connect(lost)
 
 func make_pawn(data:Array)->Node:
@@ -101,8 +136,10 @@ func local_ip()->String:
 func host(name_in:String,code:String,config:Dictionary,gear:Array,server:bool=false,local:bool=false)->int:
 	dedicated=server
 	loopback=local
+	if parting:parting.close();parting=null
 	rules=R.complete(config)
 	is_host=true;passcode=code;username=name_in;kit=gear
+	gone.clear();keys.clear();room_code=""
 	net=ENetMultiplayerPeer.new()
 	if local:net.set_bind_ip("127.0.0.1")
 	var ok:=net.create_server(port,16,4)
@@ -117,32 +154,99 @@ func host(name_in:String,code:String,config:Dictionary,gear:Array,server:bool=fa
 
 func join_server(ip:String,name_in:String,code:String,gear:Array)->int:
 	dedicated=false;is_host=false;passcode=code;username=name_in;kit=gear
-	address=ip
+	address=ip;room_code="";ways=[];way_port=0;way_time=10.;returning=0
+	return dial(ip,port)
+
+func dial(ip:String,to:int,from:int=0)->int:
+	seeking=false
 	net=ENetMultiplayerPeer.new()
-	var ok:=net.create_client(ip,port,4)
+	var ok:=net.create_client(ip,to,4,0,0,from)
+	if ok!=OK and from!=0:ok=net.create_client(ip,to,4)
 	if ok!=OK:return ok
 	multiplayer.multiplayer_peer=net
-	active=true;stage="connecting";connect_time=0
+	active=true;stage="connecting";connect_time=0;again=0
+	progress="Getting your place back" if returning else "Connecting"
 	stage_changed.emit()
 	return OK
 
+# Joining by room code. The address follows once the host has answered.
+func seek(code:String,name_in:String,secret:String,gear:Array)->void:
+	dedicated=false;is_host=false;passcode=secret;username=name_in;kit=gear
+	room_code=code;ways=[];seeking=true;address="";connect_time=0
+	active=true;stage="connecting"
+	progress="Getting your place back" if returning else "Looking for the room"
+	stage_changed.emit()
+func meet(list:Array,from:int)->void:
+	if !active or !seeking:return
+	ways=list;way_port=from;way_time=7.
+	if ways.is_empty():no_way("The host could not be reached from outside their network.")
+	else:next_way()
+func next_way()->void:
+	if !active or is_host:return
+	if ways.is_empty():
+		if returning:again=3.;connect_time=0
+		else:no_way("Found the room, but your networks would not let a direct connection through. Try again, or let someone else host." if !room_code.is_empty() else "Could not reach the host. Check the address, and that the host's port is open.")
+		return
+	hang_up()
+	var w:Array=ways.pop_front()
+	address=w[0]
+	if dial(w[0],w[1],way_port)!=OK:next_way.call_deferred()
+func no_way(why:String)->void:
+	if returning:again=3.;seeking=false
+	else:leave.call_deferred(why)
+func hang_up()->void:
+	if net:net.close()
+	net=null
+	multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+
+# The connection broke without a goodbye. Try for a minute to get back in.
+func dropped()->void:
+	if !active or is_host:return
+	if stage=="connecting" and returning==0:leave("The host closed the connection.");return
+	var tries:=returning
+	var back:=[room_code,address,port]
+	clear_out()
+	returning=tries+1
+	if tries==0:broke_at=Time.get_ticks_msec()
+	room_code=back[0];address=back[1];port=back[2]
+	active=true;stage="connecting";connect_time=0;seeking=false;again=.5 if returning==1 else 3.
+	progress="Connection lost. Getting your place back"
+	stage_changed.emit()
+func retry()->void:
+	again=0;returning+=1
+	if Time.get_ticks_msec()-broke_at>60000:leave("The connection to the host was lost.");return
+	hang_up()
+	if !room_code.is_empty():
+		seek(room_code,username,passcode,kit)
+		wanted.emit(room_code)
+	else:
+		ways=[];way_time=6.
+		if dial(address,port)!=OK:again=3.
+
 func handshake()->void:
 	local_id=multiplayer.get_unique_id()
-	hello.rpc_id(1,username,passcode,kit+[R.NET_REV])
+	hello.rpc_id(1,username,passcode,kit+[R.NET_REV,token])
 
 @rpc("any_peer","call_remote","reliable")
 func hello(nick:String,code:String,gear:Array)->void:
 	if !is_host:return
 	var id:=multiplayer.get_remote_sender_id()
 	if people.has(id):return
-	if gear.size()!=4 or gear[3]!=R.NET_REV:
+	if gear.size()!=5 or gear[3] is not int or gear[3]!=R.NET_REV or gear[4] is not String or gear[4].length()!=24:
 		reject.rpc_id(id,"This room uses a different version of Ghillie Hunt. Get the same version as the host.")
 		return
+	var key:String=gear[4]
 	gear=gear.slice(0,3)
+	# Someone whose connection broke may be back before the host noticed.
+	if code==passcode:
+		for old in keys.keys():
+			if keys[old]==key and old!=id:expel(old)
 	if people.size()>=R.capacity(rules) or code!=passcode or !gear_ok(gear):
 		reject.rpc_id(id,DENY)
 		return
+	keys[id]=key
 	admit(id,nick,gear)
+	welcome(id,key)
 	sync_lobby()
 	if stage in ["loading","field"]:begin_level.rpc_id(id,rules,warm,level)
 
@@ -167,6 +271,16 @@ func admit(id:int,nick:String,gear:Array)->void:
 	p.last_seen=Time.get_ticks_msec()
 	if stage=="field":p.hp=0;p.out=true
 
+# Points, falls and team of a player who came back to the same match.
+func welcome(id:int,key:String)->void:
+	var was:Dictionary=gone.get(key,{})
+	gone.erase(key)
+	if was.is_empty() or was.level!=level or warm or stage!="field":return
+	var p=players[id]
+	p.score=was.score;p.falls=was.falls;p.team=was.team
+	people[id].team=was.team;people[id].back=was.alive and Time.get_ticks_msec()-was.time<60000
+	broadcast("note",[people[id].nick+" is back"])
+
 @rpc("authority","call_remote","reliable")
 func reject(msg:String)->void:
 	if msg.begins_with("The map versions differ"):msg="This room uses an older version of Ghillie Hunt. Everyone needs the same version."
@@ -175,6 +289,12 @@ func reject(msg:String)->void:
 func lost(id:int)->void:
 	if !active or !is_host or !people.has(id):return
 	if match_state and players.has(id):match_state.drop(players[id])
+	if keys.has(id) and players.has(id) and stage=="field" and !warm:
+		match_state.hold=0. if polite.has(id) else 35.
+		news.append([people[id].nick,polite.has(id)])
+		var q=players[id]
+		gone[keys[id]]={"level":level,"score":q.score,"falls":q.falls,"team":q.team,"alive":q.alive() and !polite.has(id),"time":Time.get_ticks_msec()}
+	keys.erase(id);polite.erase(id)
 	if players.has(id):
 		if is_instance_valid(players[id].mesh_body):players[id].mesh_body.queue_free()
 		retired.append(players[id])
@@ -194,19 +314,50 @@ func settle_departures()->void:
 	elif !people.is_empty():
 		sync_lobby()
 		if stage=="loading":check_loaded()
+	# Nobody needs to hear about someone who is already back.
+	for n in news:
+		if people.values().any(func(info):return info.nick==n[0]):continue
+		broadcast("note",[n[0]+(" left" if n[1] else " lost the connection")+("   •   Waiting for them" if !n[1] and people.size()<2 else "")])
+	news.clear()
 	check_count()
 
 func leave(reason:String="")->void:
 	if !active:return
+	var farewell:=false
+	if net and net.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
+		if is_host:
+			for id in people:
+				if id!=1:reject.rpc_id(id,"The host closed the room.");farewell=true
+		elif stage!="connecting":say_bye.rpc_id(1);farewell=true
+	# Closing at once would throw the message away with the connection.
+	if farewell:
+		if parting:parting.close()
+		parting=net;part_time=.35;net=null
+	clear_out()
+	returning=0
+	closed.emit(reason)
+
+@rpc("any_peer","call_remote","reliable")
+func say_bye()->void:
+	if !is_host:return
+	var id:=multiplayer.get_remote_sender_id()
+	polite[id]=true
+	expel.call_deferred(id)
+func expel(id:int)->void:
+	if !is_host or !active:return
+	lost(id)
+	if id in multiplayer.get_peers():(multiplayer as SceneMultiplayer).disconnect_peer(id)
+
+func clear_out()->void:
 	retired.clear();departed=false
-	active=false
-	if net:net.close()
-	multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+	active=false;seeking=false;again=0;ways=[]
+	offset=INF;jitter=0;delay=.07;silence=0;loss=0;ping=0
+	keys.clear();gone.clear();polite.clear();news.clear()
+	hang_up()
 	for p in squad.get_children():p.queue_free()
 	players.clear();people.clear();loaded=false;stage="home";match_state=null
 	flight.rounds.clear();stones.flying.clear();last_cmds.clear();free_animals();latest_snapshot.clear()
 	is_host=false;dedicated=false;warm=false;countdown=0;plates=[]
-	closed.emit(reason)
 
 func sync_lobby()->void:
 	if !is_host:return
@@ -216,7 +367,7 @@ func sync_lobby()->void:
 
 @rpc("authority","call_remote","reliable")
 func lobby_update(list:Dictionary,config:Dictionary)->void:
-	people=list;rules=config
+	people=list;rules=config;returning=0;silence=0
 	if match_state:match_state.rules=rules
 	if stage=="connecting":stage="lobby";stage_changed.emit()
 	lobby_changed.emit()
@@ -232,6 +383,7 @@ func ask_ready(side:int,ready_status:bool)->void:
 func set_ready(id:int,side:int,ready_status:bool)->void:
 	if !people.has(id) or !(stage=="lobby" or warm):return
 	var info:Dictionary=people[id]
+	if info.ready==ready_status and (info.team==side or !R.teamed(rules)):return
 	if R.teamed(rules) and side in [1,2] and info.team!=side:
 		if people.values().filter(func(a):return a.team==side).size()<rules.team_size:
 			info.team=side
@@ -279,7 +431,7 @@ func start()->void:
 		elif countdown<=0:begin_count()
 		return
 	if !is_host or stage!="lobby" or people.is_empty():return
-	level+=1
+	level+=1;gone.clear()
 	for id in people:
 		people[id].loaded=false
 		players[id].team=people[id].team
@@ -288,7 +440,7 @@ func start()->void:
 # Opens the chosen map for practice. Machines that have it loaded reuse it.
 func open_warmup()->void:
 	if !is_host:return
-	level+=1
+	level+=1;gone.clear()
 	for id in people:
 		people[id].ready=false;people[id].loaded=false
 		players[id].collision_layer=0;players[id].hp=0;players[id].team=0
@@ -308,7 +460,7 @@ func begin_match()->void:
 	for id in people:
 		var p=players[id]
 		p.team=2 if rules.mode==4 and !people[id].loaded else people[id].team
-		p.hp=0;p.collision_layer=0;p.queued.clear()
+		p.hp=0;p.collision_layer=0;p.queued.clear();p.seen.clear()
 	warm=false;plates=[]
 	flight.rounds.clear();stones.flying.clear();last_cmds.clear()
 	match_state=Match.new(rules,players,broadcast,deploy)
@@ -384,7 +536,8 @@ func client_loaded(number:int)->void:
 	if stage=="field":
 		var p=players[id]
 		if rules.mode!=5 or match_state.phase in ["warmup","practice"]:deploy(p)
-		elif match_state.phase=="live" and match_state.elapsed<30 and p.out and p.falls==0:deploy(p)
+		elif match_state.phase=="live" and (match_state.elapsed<30 and p.out and p.falls==0 or people[id].get("back",false)):deploy(p)
+		people[id].erase("back")
 		enter_field.rpc_id(id,rules,warm,plates)
 		if warm:
 			sync_lobby()
@@ -427,7 +580,7 @@ func enter_field(config:Dictionary,practice:bool,layout:Array)->void:
 		if practice:match_state.phase="practice"
 		flight.rounds.clear();stones.flying.clear();latest_snapshot.clear()
 	warm=practice;plates=layout;countdown=0
-	stage="field";last_life=-1;last_cmds.clear()
+	stage="field";last_life=-1;last_cmds.clear();silence=0
 	fresh.emit()
 	stage_changed.emit()
 
@@ -528,15 +681,16 @@ func action(input:PackedFloat32Array)->void:
 			p.bolt=K.rifles[p.gun].cycle
 			effect.emit("predicted",[local_id,p.gun,p.eye_pos(),p.shot_dir(input)])
 		last_cmds.append(input)
-		if last_cmds.size()>3:last_cmds.pop_front()
-		commands.rpc_id(1,last_cmds)
+		if last_cmds.size()>4:last_cmds.pop_front()
+		commands.rpc_id(1,last_cmds,view_time())
 
 @rpc("any_peer","call_remote","unreliable_ordered",2)
-func commands(cmds:Array)->void:
-	if !is_host or stage!="field" or cmds.size()>3 or match_state.phase=="over":return
+func commands(cmds:Array,saw:float)->void:
+	if !is_host or stage!="field" or cmds.size()>4 or !is_finite(saw) or match_state.phase=="over":return
 	var p=players.get(multiplayer.get_remote_sender_id())
 	if p==null or !p.alive():return
-	for cmd in cmds:
+	for i in cmds.size():
+		var cmd=cmds[i]
 		if !(cmd is PackedFloat32Array) or cmd.size() not in [8,11]:continue
 		if !is_finite(cmd[0]) or int(cmd[0])<=p.latest or cmd[1]!=p.life or p.queued.size()>=10:continue
 		if !Vector3(cmd[2],cmd[3],cmd[4]).is_finite() or !Vector3(cmd[5],cmd[6],cmd[7]).is_finite():continue
@@ -544,9 +698,9 @@ func commands(cmds:Array)->void:
 		if cmd[6]<0 or cmd[6]>2 or cmd[7]<0 or cmd[7]>511:continue
 		if cmd.size()==11:
 			if !(int(cmd[7])&H.FIRE) or !Vector3(cmd[8],cmd[9],cmd[10]).is_finite():continue
-		p.latest=int(cmd[0]);p.queued.append(cmd);p.last_seen=Time.get_ticks_msec()
+		p.latest=int(cmd[0]);p.queued.append(cmd);p.seen.append(saw-(cmds.size()-1-i)*H.DT);p.last_seen=Time.get_ticks_msec()
 
-func step_actor(p,cmd:PackedFloat32Array)->void:
+func step_actor(p,cmd:PackedFloat32Array,saw:float=-1.)->void:
 	p.move(cmd,rules)
 	var bits:=int(cmd[7])
 	var w=K.rifles[p.gun]
@@ -556,8 +710,8 @@ func step_actor(p,cmd:PackedFloat32Array)->void:
 	if (bits&H.FIRE) and !p.glass and p.reload<=0 and p.bolt<=0 and p.magazine>0:
 		p.magazine-=1;p.bolt=w.cycle;p.since_shot=0;p.protection=0
 		if p.magazine==0:p.reload=w.reload_time
-		var lag:float=0
-		if p.pid!=1 and net.get_peer(p.pid):lag=net.get_peer(p.pid).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)*.0005
+		# How late the shooter saw the others. The round makes up for it.
+		var lag:float=clampf(clock-saw,0.,Shots.REWIND) if p.pid!=1 and saw>=0. else 0.
 		var line:Vector3=p.shot_dir(cmd)
 		var gust:=Air.at(rules,clock)
 		var shot:=flight.launch(p,land.get_world_3d(),rules,lag,line,gust)
@@ -619,7 +773,12 @@ func simulate()->void:
 	if !active:return
 	if stage=="connecting":
 		connect_time+=H.DT
-		if connect_time>10:leave("Connection timed out. Check the host address.")
+		if again>0:
+			again-=H.DT
+			if again<=0:retry()
+		elif !seeking and net and connect_time>way_time:
+			connect_time=0
+			next_way()
 	tick_count()
 	if stage=="loading" and is_host and !warm:
 		timeout+=H.DT
@@ -633,7 +792,12 @@ func simulate()->void:
 	if !is_host:
 		match_state.left=maxf(0,match_state.left-H.DT)
 		match_state.advance_clock(H.DT)
-		if ticks%30==1 and net.get_peer(1):ping=net.get_peer(1).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)
+		silence+=H.DT
+		if ticks%30==1 and net.get_peer(1):
+			ping=net.get_peer(1).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)
+			loss=net.get_peer(1).get_statistic(ENetPacketPeer.PEER_PACKET_LOSS)/float(ENetPacketPeer.PACKET_LOSS_SCALE)
+			if me():me().lag=ping
+		if silence>10.:dropped.call_deferred()
 		return
 	if match_state.phase!="over":
 		for p in players.values():
@@ -642,17 +806,23 @@ func simulate()->void:
 			p.credit=minf(6,p.credit+1)
 			while !p.queued.is_empty() and p.credit>=1:
 				p.credit-=1
-				step_actor(p,p.queued.pop_front())
+				step_actor(p,p.queued.pop_front(),p.seen.pop_front() if !p.seen.is_empty() else -1.)
 			if Time.get_ticks_msec()-p.last_seen>260:
 				p.move(PackedFloat32Array([p.command,p.life,0,0,p.yaw,p.pitch,p.stance,0]),rules)
 			# The host sees guests between their uneven packets as smoothly as guests do.
 			if p.position!=p.previous or p.velocity.is_zero_approx():p.remote_goal=p.position;p.target_velocity=p.velocity;p.remote_age=0.
+		for p in players.values():
+			if p.alive():p.remember(clock)
+		flight.clock=clock;flight.people=players
 		flight.advance(H.DT,impact)
 		if !stones.flying.is_empty():stones.advance(H.DT,land.get_world_3d().direct_space_state,stone_down)
 	match_state.tick(H.DT)
 	if match_state.phase=="over" and match_state.left<=0:
 		back_lobby();return
 	if multiplayer.get_peers().is_empty():return
+	if ticks%30==1:
+		for id in people:
+			if id!=1 and net.get_peer(id):players[id].lag=net.get_peer(id).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)
 	if ticks%9==0:
 		land.fauna.share()
 		for id in people:
@@ -661,33 +831,68 @@ func simulate()->void:
 	send_accum+=rules.rate
 	if send_accum>=60:
 		send_accum-=60
+		spoken+=1
 		var frames:Dictionary={}
-		for p in players.values():frames[p.pid]=p.packet()
+		for p in players.values():
+			var small:=PackedByteArray()
+			Wire.pack(small,p)
+			frames[p.pid]=small
+		# The state of the match goes along when it changed, a few times over in
+		# case a packet is lost, and twice a second anyway.
+		var state:Array=match_state.snapshot()
+		var mark_now:=hash([state[0],state[3],state[4],state[5],state[6],state[7],state[8]])
+		if mark_now!=loud_mark:loud_mark=mark_now;loud=4
+		var tell:=loud>0 or spoken%maxi(1,int(rules.rate)/2)==0
+		loud-=1
 		for id in people:
 			if id==1 or !people[id].loaded:continue
 			var dest=players[id]
-			var nearby:Dictionary={}
+			var others:=PackedByteArray()
+			var info:Array=state if tell else []
+			var own:PackedFloat32Array=dest.packet()
+			var count:=0
 			for pid in frames:
+				if pid==id:continue
 				var mate=players[pid]
-				if dest.out or dest.team==mate.team and dest.team!=0 or dest.position.distance_squared_to(mate.position)<90000 or ticks%12<3:nearby[pid]=frames[pid]
-			# One packet must stay below the network's size limit, so a full room is
-			# sent in parts of six hunters.
-			var state:Array=match_state.snapshot()+[clock]
-			var part:Dictionary={}
-			for pid in nearby:
-				part[pid]=nearby[pid]
-				if part.size()==6:
-					update.rpc_id(id,state,part);part={}
-			if !part.is_empty() or nearby.is_empty():update.rpc_id(id,state,part)
+				if dest.out or dest.team==mate.team and dest.team!=0 or dest.position.distance_squared_to(mate.position)<90000 or spoken%4==0:
+					others.append_array(frames[pid]);count+=1
+					# One packet must stay below the network's size limit.
+					if count==10:
+						update.rpc_id(id,clock,info,own,others)
+						others=PackedByteArray();info=[];own=PackedFloat32Array();count=0
+			if count>0 or !own.is_empty():update.rpc_id(id,clock,info,own,others)
 
 @rpc("authority","call_remote","unreliable_ordered",3)
-func update(info:Array,frames:Dictionary)->void:
+func update(time:float,info:Array,own:PackedFloat32Array,others:PackedByteArray)->void:
 	# Late packets from before the match, or after it, no longer apply.
-	if stage!="field" or !match_state or (info[0]=="practice")!=warm:return
-	clock=float(info.pop_back())+ping*.0005
-	match_state.receive(info)
-	for id in frames:
-		if players.has(id):players[id].reconcile(frames[id],id==local_id,rules)
+	if stage!="field" or !match_state or !info.is_empty() and (info[0]=="practice")!=warm:return
+	silence=0
+	var now:=time+ping*.0005
+	clock=now if absf(now-clock)>.25 else lerpf(clock,now,.1)
+	listen(time)
+	if !info.is_empty():match_state.receive(info)
+	var mine=me()
+	if mine and own.size()==39:mine.reconcile(own,true,rules)
+	var all:=Wire.unpack(others)
+	for id in all:
+		if id==local_id or !players.has(id):continue
+		var p=players[id]
+		p.reconcile(all[id],false,rules)
+		p.lag=int(all[id][39])
+		if p.alive():p.chart(time)
+
+# Others are shown as far in the past as this connection needs for two reports to
+# be at hand: little on a good line, more when packets arrive unevenly.
+func listen(time:float)->void:
+	var late:=time-Time.get_ticks_usec()*.000001
+	if absf(late-offset)>.4 or offset==INF:offset=late;jitter=.004
+	else:
+		jitter=lerpf(jitter,absf(late-offset),.06)
+		offset=lerpf(offset,late,.04)
+	var need:=clampf(1.6/maxf(10.,rules.rate)+jitter*2.5,.03,.2)
+	delay=move_toward(delay,need,.004 if need>delay else .001)
+func view_time()->float:
+	return -1. if is_host or offset==INF else Time.get_ticks_usec()*.000001+offset-delay
 
 @rpc("authority","call_remote","unreliable_ordered",2)
 func herd(data:PackedByteArray)->void:
@@ -695,6 +900,10 @@ func herd(data:PackedByteArray)->void:
 
 func _physics_process(_dt:float)->void:
 	simulate()
+	if parting:
+		part_time-=_dt
+		if part_time<=0 or parting.get_connection_status()==MultiplayerPeer.CONNECTION_DISCONNECTED:parting.close();parting=null
+		else:parting.poll()
 
 # News that is meant for one player alone.
 func tell_one(id:int,kind:String,args:Array)->void:

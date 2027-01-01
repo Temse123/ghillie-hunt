@@ -27,6 +27,8 @@ var referee:=Referee.new()
 # The round behind the hit that is being settled, so its range can be told.
 var round_id:int=0
 
+# Seconds the match waits for a dropped player when only one is left.
+var hold:float=0
 func _init(r:Dictionary,players:Dictionary,notify:Callable,spawn:Callable)->void:
 	rules=r;peers=players;event=notify;respawn=spawn
 	zone=R.reach(r)
@@ -153,7 +155,9 @@ func tick(dt:float)->void:
 				if p.reload==0:p.magazine=p.full(rules)
 	if phase!="live":return
 	elapsed+=dt;left-=dt
-	if peers.size()<2:
+	if peers.size()<2 and hold>0:
+		hold-=dt
+	elif peers.size()<2:
 		finish("Waiting for friends")
 		return
 	referee.tick(peers,rules.get("restless",30),elapsed)

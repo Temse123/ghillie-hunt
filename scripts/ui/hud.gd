@@ -146,6 +146,7 @@ func _draw()->void:
 				ink(Vector2(center.x,size.y*.3),"RETURN TO THE ZONE",int(30*k),Look.RED,Look.BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 				ink(Vector2(center.x,size.y*.3+34*k),"%.1f"%maxf(0,4-p.danger),int(30*k),WHITE,Look.digits,HORIZONTAL_ALIGNMENT_CENTER)
 			if note_time>0 and !board:ink(Vector2(center.x,size.y*.2),caption.to_upper(),int(24*k),Color(WHITE,clampf(note_time*2.5,0,1)),Look.BOLD,HORIZONTAL_ALIGNMENT_CENTER)
+			link_state(s,k)
 			if s.warm and s.countdown>0 and !board:start_count(s.countdown,k)
 			if board:scoreboard(s,m,p,center)
 			if ease>0:wheel_draw(center,p.suit)
@@ -388,7 +389,7 @@ func stats(s)->void:
 	ink(pos+Vector2(12,26),"%d FPS"%Engine.get_frames_per_second(),22,Look.ACCENT,Look.digits)
 	ink(pos+Vector2(274,25),"AVG %d    %.1f ms"%[roundi(1/maxf(.001,fps_avg)),perf_frames.back()],15,WHITE,Look.small_digits,HORIZONTAL_ALIGNMENT_RIGHT)
 	ink(pos+Vector2(12,48),"CPU %.1f    GPU %.1f    VRAM %d MB"%[cpu,gpu,Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)/1048576],15,SOFT,Look.small_digits)
-	ink(pos+Vector2(12,69),"PING %d ms    PLAYERS %d    DRAWS %d"%[s.ping,s.players.size(),Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)],15,SOFT,Look.small_digits)
+	ink(pos+Vector2(12,69),"PING %d ms    LOSS %d%%    PLAYERS %d    DRAWS %d"%[s.ping,roundi(s.loss*100),s.players.size(),Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)],15,SOFT,Look.small_digits)
 	for i in range(1,perf_frames.size()):
 		draw_line(pos+Vector2(12+(i-1)*2.4,118-minf(42,perf_frames[i-1])),pos+Vector2(12+i*2.4,118-minf(42,perf_frames[i])),Look.ACCENT,1.4)
 
@@ -415,7 +416,7 @@ func scoreboard(s,m,me,c:Vector2)->void:
 	y+=30
 	ink(Vector2(left+2,y),m.result if over else "Tags do not count until the match starts." if s.warm else R.HINT[s.rules.mode],18,Look.DIM,Look.THIN)
 	y+=44
-	var cols:=[right-250,right-140,right-20]
+	var cols:=[right-300,right-200,right-100]
 	ink(Vector2(left+14,y),"HUNTER",15,Look.DIM)
 	for i in 3:ink(Vector2(cols[i],y),["POINTS" if s.rules.mode==6 else "TAGS","FALLS","RATIO"][i],15,Look.DIM,Look.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
 	y+=12
@@ -432,8 +433,23 @@ func scoreboard(s,m,me,c:Vector2)->void:
 		ink(Vector2(cols[0],base),str(p.score),20,tint,Look.small_digits,HORIZONTAL_ALIGNMENT_RIGHT)
 		ink(Vector2(cols[1],base),str(p.falls),20,tint,Look.small_digits,HORIZONTAL_ALIGNMENT_RIGHT)
 		ink(Vector2(cols[2],base),"%.1f"%(p.score/float(maxi(1,p.falls))),20,tint,Look.small_digits,HORIZONTAL_ALIGNMENT_RIGHT)
+		if p.pid==1:ink(Vector2(right-16,base),"HOST",15,Look.DIM,Look.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
+		elif p.lag>0:
+			ink(Vector2(right-16,base),str(p.lag),15,Look.DIM,Look.small_digits,HORIZONTAL_ALIGNMENT_RIGHT)
+			signal_bars(Vector2(right-76,base),p.lag)
 		y+=row
 
+# Four bars: full below 60 ms, one from 220.
+func signal_bars(at:Vector2,lag:int)->void:
+	var level:=4 if lag<60 else 3 if lag<120 else 2 if lag<220 else 1
+	var tint:Color=Look.RED if level==1 else Look.WARN if level==2 else WHITE
+	for i in 4:draw_rect(Rect2(at.x+i*6.,at.y-4.-i*3.5,4.,4.+i*3.5),tint if i<level else Color(WHITE,.2))
+# Shown only while something is wrong with the connection.
+func link_state(s,k:float)->void:
+	if s.is_host or s.stage!="field":return
+	var word:="CONNECTION INTERRUPTED" if s.silence>1. else "PACKET LOSS  %d%%"%roundi(s.loss*100) if s.loss>.05 else "SLOW CONNECTION  %d ms"%s.ping if s.ping>250 else ""
+	if word.is_empty():return
+	ink(Vector2(size.x*.5,112.*k),word,int(20*k),Look.RED if s.silence>1. else Look.WARN,Look.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
 func wheel_draw(center:Vector2,skin:int)->void:
 	var r:float=minf(size.y*.355,309)*(.9+.1*ease)
 	draw_rect(Rect2(Vector2.ZERO,size),Color(.02,.027,.023,.5*ease))

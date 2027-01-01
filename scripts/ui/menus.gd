@@ -102,7 +102,7 @@ func panel(kind:String,dark:bool=true)->void:
 	if screen=="settings":game.sound.audition.stop()
 	last=screen;screen=kind
 	binding="";rotating=false;note=null;load_meter=null;roster=null;tally=null
-	online_label=null;online_button=null;online_copy=null;lan_label=null
+	online_label=null;code_label=null;online_button=null;online_copy=null;lan_label=null
 	detail_title=null;detail_text=null;detail_cost=null;samples=null
 	controls.clear()
 	for child in get_children():
@@ -354,20 +354,22 @@ func choose_server(data:Dictionary)->void:
 	cfg.values.ip=data.ip;cfg.values.port=data.port
 	join_menu()
 
+const Room=preload("res://scripts/networking/room.gd")
+var opening:=false
+var step:Label
+var code_label:Label
 func join_menu()->void:
 	panel("join",false)
 	top_bar("home")
 	var c:=side_stack(460,8)
 	heading(c,"","Join match")
-	text(c,"Enter the address your friend copied from their lobby.",16,DIM)
+	text(c,"Enter the room code from your friend's lobby.",16,DIM)
 	space(c,8)
 	identity(c)
 	space(c,4)
-	var line:=row(c)
-	var left:=fill(stack(line,0,8));var right:=stack(line,110,8)
-	caption(left,"Host address");caption(right,"Port")
-	var ip:=edit(left,cfg.values.ip,"IP address or host",170)
-	var port:=edit(right,str(cfg.values.port),"Port",5)
+	caption(c,"Room code or address")
+	var last:String=cfg.values.room if !cfg.values.room.is_empty() else "" if cfg.values.ip=="127.0.0.1" else cfg.values.ip+":"+str(cfg.values.port)
+	var ip:=edit(c,last,"ABCD-EFGH",170)
 	space(c,4)
 	caption(c,"Password")
 	var password:=edit(c,"","Only if the room has one");password.secret=true
@@ -377,12 +379,20 @@ func join_menu()->void:
 	btn(a,"Local servers",browser)
 	btn(a,"Connect",func():
 		var endpoint:=ip.text.strip_edges()
-		var number:int=port.text.to_int()
+		var secret:String=Room.tidy(endpoint)
+		if !secret.is_empty():
+			cfg.values.room=Room.pretty(secret);cfg.save()
+			game.session.returning=0
+			game.session.seek(secret,cfg.values.name,password.text,cfg.kit())
+			game.room.seek(secret)
+			return
+		var number:int=game.session.PORT
 		if endpoint.count(":")==1:
 			number=endpoint.get_slice(":",1).to_int()
 			endpoint=endpoint.get_slice(":",0)
-		if endpoint.is_empty() or number<1024 or number>65535:show_note("Check the IP address and port.");return
-		cfg.values.ip=endpoint;cfg.values.port=number;cfg.save()
+		if endpoint.is_empty() or number<1024 or number>65535:show_note("Enter a room code like ABCD-EFGH, or an address like 203.0.113.5:29836.");return
+		if !endpoint.contains(".") and !endpoint.contains(":") and endpoint!="localhost":show_note("That is not a complete room code. It has 8 letters and digits.");return
+		cfg.values.room="";cfg.values.ip=endpoint;cfg.values.port=number;cfg.save()
 		game.session.port=number
 		if game.session.join_server(endpoint,cfg.values.name,password.text,cfg.kit())!=OK:show_note("Could not start the connection."),true)
 
@@ -420,9 +430,9 @@ func host_menu()->void:
 		space(m,2)
 		var net_label:=caption(m,"Open to friends online")
 		net_label.mouse_filter=Control.MOUSE_FILTER_STOP
-		net_label.tooltip_text="Asks your router to forward the UDP port while you host, and closes it afterwards."
+		net_label.tooltip_text="Gives your room a code. Google, Cloudflare and ntfy.sh help the PCs find each other and see their internet addresses, but not your match."
 		pick(m,["Off","On"],int(cfg.values.online),func(i):cfg.values.online=i==1,270)
-		flow(text(m,"Share your address only with people you trust.",14,DIM))
+		flow(text(m,"Share the code only with people you trust. Players can see each other's internet address.",14,DIM))
 	else:flow(text(m,"Applies at once. Everyone has to ready up again, and a new map or field size loads for all.",14,DIM))
 	space(m,2)
 	caption(m,"Warm-up")
@@ -461,6 +471,13 @@ func host_menu()->void:
 		game.session.port=port.text.to_int()
 		if game.session.port<1024 or game.session.port>65535:show_note("Choose a UDP port from 1024 to 65535.");return
 		cfg.values.port=game.session.port;cfg.save()
+		if opening:return
+		if cfg.values.online:
+			opening=true
+			show_note("Checking your connection…")
+			await game.room.probe(game.session.port)
+			opening=false
+			if screen!="host" or game.session.active:return
 		var err=game.session.host(cfg.values.name,code,rules,cfg.kit())
 		if err!=OK:show_note("This port is busy. Choose another port.")
 		elif cfg.values.online:game.open_online(),true)
@@ -882,6 +899,7 @@ func refresh_lobby()->void:
 		if p.team:caption(h,R.team(s.rules.mode,p.team),tint)
 		var status:=caption(h,"Loading" if s.warm and !p.loaded else "Ready" if p.ready else "Not ready",ACCENT if p.ready else DIM)
 		status.custom_minimum_size.x=74
+		if id!=1 and s.players.has(id) and s.players[id].lag>0:status.text+="   ·   %d ms"%s.players[id].lag
 		status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 func pause_menu()->void:
 	panel("paused",false)
@@ -901,8 +919,10 @@ func pause_menu()->void:
 	alert(c)
 func online_panel(parent:Control,compact:bool=false)->void:
 	var s=game.session
-	if s.is_host and game.router.state!="off":
-		online_label=text(parent,"",15,ACCENT)
+	if s.is_host and game.room.state!="off":
+		code_label=text(parent,"",34 if compact else 46,TEXT,Look.BOLD)
+		code_label.custom_minimum_size.y=0
+		online_label=text(parent,"",15 if compact else 16,ACCENT)
 		online_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var holder:Control=stack(parent,0,8) if compact else row(parent)
 	if online_label:
@@ -915,32 +935,46 @@ func refresh_online()->void:
 	var s=game.session
 	if is_instance_valid(lan_label):
 		lan_label.text=("Same Wi-Fi or network:  " if s.is_host else "Server:  ")+s.address+":"+str(s.port)
-	if !is_instance_valid(online_label):return
+		if !s.is_host and !s.room_code.is_empty():lan_label.text="Room code:  "+Room.pretty(s.room_code)
+	if !is_instance_valid(online_label):
+		# The room got its code after this page was drawn.
+		if screen=="lobby" and s.is_host and game.room.state!="off":lobby()
+		return
 	var r=game.router
-	online_label.add_theme_color_override("font_color",Look.WARN if r.state=="failed" else ACCENT)
-	online_button.disabled=r.state=="trying"
-	online_copy.visible=r.state=="failed" and !r.public_ip.is_empty()
-	match r.state:
+	var m=game.room
+	var opened:bool=r.state=="open"
+	online_label.add_theme_color_override("font_color",Look.WARN if m.state=="failed" else ACCENT)
+	code_label.visible=m.state=="ready"
+	code_label.text=Room.pretty(m.code) if m.state=="ready" else ""
+	online_button.disabled=m.state=="trying"
+	online_copy.visible=m.state=="failed" and (opened or !r.public_ip.is_empty())
+	match m.state:
 		"trying":
-			online_label.text="Setting up online play. Asking your router to open the port…"
+			online_label.text="Getting a room code…"
 			online_button.text="PLEASE WAIT"
-		"open":
-			online_label.text="Router port open. Friends online can join at  "+r.public_ip+":"+str(r.public_port)
-			if s.passcode.is_empty():online_label.text+="\nThis room has no password."
-			online_button.text="COPY ONLINE ADDRESS"
+		"ready":
+			online_label.text="Room code. Friends choose Join match and type it."
+			if s.passcode.is_empty():online_label.text+=" This room has no password."
+			if !opened and m.outside.is_empty():online_label.text+="\nThis network hides your online address, so only people on the same network may get in."
+			elif !opened and m.strict and r.state!="trying":online_label.text+="\nYour router is strict, so some friends may not get in. Forwarding UDP %d to this PC helps, or let someone else host."%s.port
+			online_button.text="COPY ROOM CODE"
 		"failed":
-			online_label.text="Automatic online setup didn't work. "+r.why
-			if r.manual:
+			online_label.text=m.why
+			if opened:online_label.text+="\nFriends can join with your address instead:  "+r.public_ip+":"+str(r.public_port)
+			elif r.state=="trying":online_label.text+="\nAsking your router to open the port instead…"
+			elif r.manual:
 				var where:String=" ("+r.gateway+")" if !r.gateway.is_empty() else ""
-				online_label.text+="\nFriends can still join if you forward UDP %d to this PC (%s) in your router's settings%s."%[s.port,r.lan_ip,where]
-				online_label.text+=" Then send them  %s:%d"%[r.public_ip,s.port] if !r.public_ip.is_empty() else " Then send them your public address, shown on the router's status page, and :%d"%s.port
+				online_label.text+="\nFriends can still join by address if you forward UDP %d to this PC (%s) in your router's settings%s."%[s.port,r.lan_ip,where]
 			online_button.text="TRY AGAIN"
 func online_action()->void:
-	if game.router.state=="failed":game.router.retry()
-	elif game.router.state=="open":copy_online()
+	if game.room.state=="failed":
+		game.room.close();game.room.host();game.router.retry()
+	elif game.room.state=="ready":
+		DisplayServer.clipboard_set(Room.pretty(game.room.code))
+		show_note("Room code copied. Send it to your friends.")
 func copy_online()->void:
 	var r=game.router
-	DisplayServer.clipboard_set(r.public_ip+":"+str(r.public_port))
+	DisplayServer.clipboard_set(r.public_ip+":"+str(r.public_port if r.public_port else game.session.port))
 	show_note("Online address copied. Send it to your friends.")
 func copy_address()->void:
 	DisplayServer.clipboard_set(game.session.address+":"+str(game.session.port))
@@ -954,7 +988,10 @@ func sync_stage()->void:
 		"connecting":
 			panel("connecting",false)
 			var c:=side_stack(460)
-			heading(c,cfg.values.ip,"Connecting",72)
+			var s=game.session
+			if s.returning and game.field:game.to_lobby()
+			heading(c,"Room "+Room.pretty(s.room_code) if !s.room_code.is_empty() else s.address,"Reconnecting" if s.returning else "Connecting",72)
+			step=text(c,s.progress+"…",18,DIM)
 			btn(actions(),"Cancel",leave_match)
 		"field":
 			editing=false
@@ -978,6 +1015,7 @@ func _process(dt:float)->void:
 		timer-=dt;counter.text="KEEP THIS DISPLAY MODE?   "+str(ceili(timer))
 		if timer<=0:revert()
 	if screen=="lobby" and game.session.countdown>0 and is_instance_valid(note):note.text="MATCH STARTS IN  %d"%ceili(game.session.countdown)
+	if screen=="connecting" and is_instance_valid(step) and step.text!=game.session.progress+"…":step.text=game.session.progress+"…"
 	if load_meter and game.field:load_meter.value=game.field.progress*100
 func escape()->void:
 	if screen!="":game.sound.ui("back")

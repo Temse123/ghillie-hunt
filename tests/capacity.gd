@@ -51,6 +51,10 @@ func step()->void:
 			if !s.people[s.local_id].ready:s.ready_up(s.people[s.local_id].team,true)
 	if !links.all(func(s):return s.stage=="field" and s.me()!=null and s.me().life>0):return
 	frames+=1
+	if frames in [60,180]:
+		var got:=0.
+		for s in links:got+=s.net.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA)
+		if frames==180:print("DATA the host sends %.0f kB/s, %.1f Mbit/s, for 16 guests"%[got/2000.,got*8./2000000.])
 	for s in links:
 		s.action(PackedFloat32Array([0,0,1,0,.34,.67,0,16 if frames==30 else 0]))
 	if frames==183:

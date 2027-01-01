@@ -11,6 +11,7 @@ var cfg=preload("res://scripts/settings/preferences.gd").new()
 var session=preload("res://scripts/networking/session.gd").new()
 var discovery=preload("res://scripts/networking/discovery.gd").new()
 var router=preload("res://scripts/networking/router.gd").new()
+var room=preload("res://scripts/networking/room.gd").new()
 var sound
 var clock
 var cam
@@ -74,7 +75,13 @@ func _ready()->void:
 	add_child(discovery)
 	add_child(router)
 	router.changed.connect(router_changed)
-	session.closed.connect(func(_why):router.close())
+	room.session=session;room.router=router
+	add_child(room)
+	room.changed.connect(room_changed)
+	room.found.connect(session.meet)
+	room.missed.connect(session.no_way)
+	session.wanted.connect(room.seek)
+	session.closed.connect(func(_why):router.close();room.close())
 	if dedicated:
 		server(args)
 		return
@@ -108,7 +115,11 @@ func _ready()->void:
 	if args.has("--benchmark"):begin_benchmark()
 
 func open_online()->void:
-	if session.is_host and !session.loopback:router.open(session.port)
+	if session.is_host and !session.loopback:
+		router.open(session.port);room.host()
+func room_changed()->void:
+	if menu:menu.refresh_online()
+	elif dedicated and room.state=="ready":print("Room code ",room.pretty(room.code))
 
 func router_changed()->void:
 	# The router knows which network adapter actually faces it.
@@ -135,6 +146,7 @@ func server(args:PackedStringArray)->void:
 	session.stage_changed.connect(func():
 		print("Server ",session.stage," / ",session.people.size()," players")
 		if session.stage=="lobby" and field:clear_land())
+	if args.has("--online") and !args.has("--local"):await room.probe(session.port)
 	var result:int=session.host("",password,rules,[0,0,-1],true,args.has("--local"))
 	if result!=OK:
 		printerr("Unable to bind UDP ",session.port)
@@ -562,8 +574,9 @@ func keep_ragdoll(sk)->void:
 
 func pose_players(dt:float,actor)->void:
 	var mine=session.me()
+	var seen_at:float=session.view_time()
 	for p in session.players.values():
-		if p!=actor:p.render_pose(dt,p==mine)
+		if p!=actor:p.render_pose(dt,p==mine,seen_at)
 		if !is_instance_valid(p.mesh_body):
 			p.mesh_body=Body.new()
 			markers.add_child(p.mesh_body)
@@ -626,7 +639,7 @@ func _process(dt:float)->void:
 			# Sample motion once. Use this frame's camera for body visibility,
 			# recoil and shoulder alignment, including on the first frame of ADS.
 			var local:bool=actor==session.me()
-			actor.render_pose(dt,local)
+			actor.render_pose(dt,local,session.view_time())
 			cam.frame(dt,actor,local)
 			pose_players(dt,actor)
 			scoped=cam.scoped
@@ -701,5 +714,5 @@ func quit_game()->void:
 	await get_tree().create_timer(.14).timeout
 	# Give the router a moment to close the forwarded port.
 	var limit:=Time.get_ticks_msec()+4000
-	while !router.idle() and Time.get_ticks_msec()<limit:await get_tree().process_frame
+	while (!router.idle() or session.parting) and Time.get_ticks_msec()<limit:await get_tree().process_frame
 	get_tree().quit()

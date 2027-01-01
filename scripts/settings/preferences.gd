@@ -8,7 +8,7 @@ const BINDINGS={
 "camera":KEY_V,"rifle_1":KEY_1,"rifle_2":KEY_2,"rifle_3":KEY_3,"stats":KEY_F3,"fullscreen":KEY_F11,
 "glass":KEY_B,"mark":KEY_X,"throw":KEY_T,"zero_up":KEY_E,"zero_down":KEY_Q}
 const DEFAULT={
-"name":"Scout","suit":0,"gun":0,"wrap":-1,"view":0,"ip":"127.0.0.1","port":29836,"online":true,
+"name":"Scout","suit":0,"gun":0,"wrap":-1,"view":0,"ip":"127.0.0.1","room":"","port":29836,"online":true,
 "monitor":0,"resolution":0,"display":0,"vsync":false,"cap":144,"menu_cap":60,"brightness":1.0,
 "preset":2,"scale":100,"aa":1,"anis":3,"fsr":0,"sharp":.45,"ao":true,"ao_quality":1,"ao_intensity":1.22,"ao_radius":1.3,
 "indirect":0,"shadows":2,"shadow_range":98,"filter":2,"tree_shadow":true,"wind":1.0,"grass":2,"surface":2,"texture":2,"fog":true,"rain":2,"cloud":2,"ssr":0,

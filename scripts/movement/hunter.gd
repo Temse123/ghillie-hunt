@@ -61,6 +61,8 @@ var rest:PhysicsRayQueryParameters3D
 var last_jump:bool=false
 var command:int=0
 var queued:Array=[]
+# What the sender saw when giving each of those orders, in the host's time.
+var seen:Array=[]
 var credit:float=2
 var latest:int=0
 var buffer:Array=[]
@@ -73,6 +75,13 @@ var correction:Vector3
 var remote_goal:Vector3
 var target_velocity:Vector3
 var remote_age:float=0
+# Connection delay in milliseconds, for the scoreboard.
+var lag:int=0
+# On a guest: where the host said this hunter was, [time, place, speed, yaw, pitch].
+# They are drawn slightly in the past, between two known places, never guessed.
+var track:Array=[]
+# On the host: the last third of a second, [time, place, height].
+var trace:Array=[]
 # What is underfoot, how steeply the way ahead climbs (radians, downhill below
 # zero) and how fast the last fall ended. `landed` counts landings.
 var surface:String="grass"
@@ -193,9 +202,9 @@ func deploy(pos:Vector3,r:Dictionary)->void:
 	breath=1
 	glass=false;brace=0;heart=0;throw_wait=0
 	collision_layer=2
-	queued.clear()
+	queued.clear();seen.clear()
 	buffer.clear()
-	history.clear()
+	history.clear();track.clear();trace.clear()
 	latest=command
 	last_jump=false
 	credit=2
@@ -341,10 +350,10 @@ func predict(cmd:PackedFloat32Array,r:Dictionary)->void:
 	move(cmd,r)
 
 func packet()->PackedFloat32Array:
-	return PackedFloat32Array([life,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture,int(glass),brace,heart,optic,slope])
+	return PackedFloat32Array([life&0xffff,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture,int(glass),brace,heart,optic,slope])
 
 func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
-	var fresh:=life!=int(a[0])
+	var fresh:=life&0xffff!=int(a[0])
 	var old:=position
 	var prev_aim:=Vector2(yaw,pitch)
 	var was_alive:=alive()
@@ -371,7 +380,7 @@ func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 	collision_layer=2 if alive() else 0
 	remote_goal=position;target_velocity=velocity;remote_age=0
 	if fresh or !alive() or !was_alive:
-		buffer.clear()
+		buffer.clear();track.clear()
 		correction=Vector3.ZERO
 		visual=position;previous=position;facing=yaw;elevation=pitch
 	elif own:
@@ -387,11 +396,57 @@ func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 			previous=position;correction=Vector3.ZERO
 		yaw=prev_aim.x;pitch=prev_aim.y
 
-func render_pose(delta:float,local:bool)->void:
+# One more place the host reported, for the smooth view of other hunters.
+func chart(time:float)->void:
+	if !track.is_empty():
+		if time<=track[-1][0]:return
+		if time-track[-1][0]>1. or position.distance_squared_to(track[-1][1])>36.:track.clear()
+	track.append([time,position,velocity,yaw,pitch])
+	if track.size()>24:track.pop_front()
+func follow(time:float)->void:
+	while track.size()>2 and track[1][0]<=time:track.pop_front()
+	var a:Array=track[0]
+	if track.size()<2 or time<=a[0]:
+		# Nothing newer arrived. Carry on for a moment, then wait.
+		var ahead:=clampf(time-a[0],0.,.15) if track.size()<2 else 0.
+		place_view(a[1]+a[2]*ahead,a[3],a[4]);return
+	var b:Array=track[1]
+	var span:float=b[0]-a[0]
+	if time>b[0]:place_view(b[1]+b[2]*minf(time-b[0],.15),b[3],b[4]);return
+	var t:float=(time-a[0])/span
+	var at:Vector3
+	var gone:float=a[1].distance_to(b[1])
+	# A curve through both places at their own speeds. A sudden stop or a landing
+	# would make it bulge, so then it is a straight line.
+	if (a[2]-b[2]).length()*span>.35 or gone>maxf(a[2].length(),b[2].length())*span*1.5+.02:at=a[1].lerp(b[1],t)
+	else:
+		var t2:float=t*t
+		var t3:float=t2*t
+		at=a[1]*(2.*t3-3.*t2+1.)+a[2]*span*(t3-2.*t2+t)+b[1]*(3.*t2-2.*t3)+b[2]*span*(t3-t2)
+	place_view(at,lerp_angle(a[3],b[3],t),lerpf(a[4],b[4],t))
+func place_view(at:Vector3,turned:float,raised:float)->void:
+	visual=at;facing=turned;elevation=raised
+
+# What the host remembers, so a shot is judged by what the shooter saw.
+func remember(time:float)->void:
+	trace.append([time,position,between(HEIGHT,posture)])
+	if trace.size()>24:trace.pop_front()
+func recall(time:float)->Array:
+	if trace.is_empty() or time>=trace[-1][0]:return [position,between(HEIGHT,posture)]
+	for i in range(trace.size()-1,0,-1):
+		var a:Array=trace[i-1]
+		if a[0]>time:continue
+		var b:Array=trace[i]
+		var t:float=(time-a[0])/maxf(.0001,b[0]-a[0])
+		return [a[1].lerp(b[1],t),lerpf(a[2],b[2],t)]
+	return [trace[0][1],trace[0][2]]
+
+func render_pose(delta:float,local:bool,time:float=-1.)->void:
 	if local:
 		correction*=exp(-18.0*delta)
 		visual=previous.lerp(position,Engine.get_physics_interpolation_fraction())+correction
 		facing=yaw;elevation=pitch
+	elif time>=0. and !track.is_empty():follow(time)
 	else:
 		# Carry on at the last known speed and ease out the error. Nothing here
 		# depends on the frame rate, and a late packet does not show.
