@@ -33,6 +33,8 @@ var tag_detail:String=""
 var fallen_by:String=""
 var fallen_detail:String=""
 var fallen_far:int=0
+# What showed you most at the moment you were hit.
+var fallen_why:String=""
 var hush:float=0
 var steel_time:float=0
 var steel_far:int=0
@@ -48,7 +50,7 @@ func setup(g)->void:
 func say(msg:String,time:float=2.6)->void:
 	caption=msg;note_time=time
 func clear()->void:
-	feed.clear();tag_time=0;note_time=0;steel_time=0;fallen_by="";fallen_detail="";fallen_far=0
+	feed.clear();tag_time=0;note_time=0;steel_time=0;fallen_by="";fallen_detail="";fallen_far=0;fallen_why=""
 
 func steel(metres:float)->void:
 	steel_time=1.7;steel_far=roundi(metres)
@@ -132,7 +134,7 @@ func _draw()->void:
 				standing(s,m,p,v,k)
 				kills(k)
 				if p.alive():
-					fallen_by="";fallen_far=0
+					fallen_by="";fallen_far=0;fallen_why=""
 					body_state(s,p,k)
 					weapon(s,p,k)
 					var low:float=center.y+size.y*(.3 if game.scoped else .13)
@@ -258,7 +260,7 @@ func standing(s,m,p,v,k:float)->void:
 	var clock:String="%d:%02d"%[int(m.left)/60,int(m.left)%60] if m.phase=="live" else "WARM-UP"
 	var late:bool=m.phase=="live" and m.left<30
 	ink(Vector2(x,y+24*k),clock,int(28*k),Look.RED if late else WHITE,Look.digits)
-	if !s.warm:ink(Vector2(x+w,y+23*k),R.MODES[mode].to_upper(),int(14*k),SOFT,Look.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
+	if !s.warm:ink(Vector2(x+w,y+23*k),"OVERTIME" if m.extra else R.MODES[mode].to_upper(),int(14*k),Look.WARN if m.extra else SOFT,Look.HEAD,HORIZONTAL_ALIGNMENT_RIGHT)
 	y+=36*k
 	var lines:Array=[]
 	if s.warm:
@@ -381,6 +383,7 @@ func waiting(p,k:float)->void:
 		ink(c,"TAGGED BY  "+fallen_by.to_upper(),int(30*k),WHITE,Look.BOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		if fallen_detail:ink(c+Vector2(0,27*k),fallen_detail.to_upper(),int(17*k),SOFT,Look.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
 		if fallen_far:ink(c+Vector2(0,-38*k),"SHOT FROM ABOUT %d M"%fallen_far,int(19*k),Look.ACCENT,Look.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
+	if fallen_why:ink(c+Vector2(0,112*k),fallen_why.to_upper(),int(16*k),SOFT,Look.HEAD,HORIZONTAL_ALIGNMENT_CENTER)
 	ink(c+Vector2(0,82*k),"%.1f"%maxf(0,p.respawn),int(46*k),Look.ACCENT,Look.digits,HORIZONTAL_ALIGNMENT_CENTER)
 
 func stats(s)->void:

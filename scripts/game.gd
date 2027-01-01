@@ -66,7 +66,7 @@ var last_rotation:Vector2
 func _ready()->void:
 	var args:=OS.get_cmdline_user_args()
 	dedicated=args.has("--server")
-	probing=args.has("--probe")
+	probing=probing or args.has("--probe")
 	session.name="Match"
 	add_child(session)
 	session.need_world.connect(load_world)
@@ -87,7 +87,7 @@ func _ready()->void:
 		return
 	cfg.read()
 	if !probing:cfg.apply_display()
-	else:cfg.values=cfg.DEFAULT.duplicate();cfg.keys=cfg.BINDINGS.duplicate();cfg.keys_apply()
+	else:cfg.locked=true;cfg.house={};cfg.values=cfg.DEFAULT.duplicate();cfg.keys=cfg.BINDINGS.duplicate();cfg.keys_apply()
 	clock=preload("res://scripts/world/sky_clock.gd").new()
 	add_child(clock)
 	cam=preload("res://scripts/movement/view.gd").new()

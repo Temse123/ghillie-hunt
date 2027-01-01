@@ -138,6 +138,7 @@ func run()->void:
 		check(Ring.sector(Vector3(5,0,5),Vector3(5,0,5)+way*200.)==[i,2],"sector %d"%i)
 	crows()
 	medals()
+	pace()
 	# The other modes know neither contracts nor their pay.
 	m=begin(4,{"mode":0});m.tick(.05);m.hurt(players[2],1,Vector3.ZERO);m.tick(.05)
 	check(players[1].score==1 and said("contract").is_empty(),"free for all is as it was")
@@ -151,6 +152,28 @@ func run()->void:
 	Mode.new(old,{},Callable(),Callable())
 	print("STALK ",checks," checks, ",bad," failed")
 	quit(mini(bad,1))
+# Staying put, the last two minutes, and a tie when time runs out.
+func pace()->void:
+	var m=begin(2);m.tick(.05)
+	var a=players[1];var b=players[2]
+	a.position=Vector3.ZERO;b.position=Vector3(90,0,0)
+	var moving:=func(seconds:float)->int:
+		var n:=said("contract",1).size()
+		for i in int(seconds/10.):a.position.z=40. if i%2 else -40.;wait(m,10.)
+		return said("contract",1).size()-n
+	moving.call(50.);check(said("settled").is_empty(),"fifty seconds in one place are fine")
+	moving.call(20.);check(said("settled")==[[2,"settled",[true]]],"a minute is noticed, and only they are told "+str(said("settled")))
+	var often:int=moving.call(60.);check(often in [4,5,6],"their hunter hears more often: %d in a minute"%often)
+	check(said("contract",2).back()[2].size()==3,"and learns nothing else")
+	b.position=Vector3(90,0,30);wait(m,.2);check(said("settled",2).back()[2]==[false],"moving on ends it")
+	m.left=119.;wait(m,.2);check(heard.any(func(e):return e[0]=="note" and str(e[1][0]).begins_with("Final")),"the end is announced")
+	b.position=Vector3(90,0,90)
+	var last:int=moving.call(50.);check(last in [4,5,6],"reports every ten seconds at the end: %d"%last)
+	# Everyone at nothing is a tie too.
+	m.left=.01;m.tick(.05);check(m.phase=="live" and m.extra and m.left>59.,"a tie goes to overtime")
+	m.hurt(a,2,Vector3.ZERO);m.tick(.05);check(m.phase=="over" and m.result=="H2 wins","the next tag wins")
+	m=begin(2);m.tick(.05);m.left=.01;m.tick(.05);wait(m,61.);check(m.phase=="over" and m.result=="Draw","overtime ends as well")
+	m=begin(4,{"mode":2});m.tick(.05);m.scores=[0.,2.,1.];m.left=.01;m.tick(.05);check(m.phase=="over" and !m.extra,"a lead needs no overtime")
 func crows()->void:
 	var m=begin(3);var a=players[1];var b=players[2];var c=players[3]
 	a.position=Vector3.ZERO;b.position=Vector3(100,0,0);c.position=Vector3(0,0,220)

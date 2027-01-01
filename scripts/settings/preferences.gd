@@ -31,6 +31,10 @@ const PANELS=["Display","Quality","Lighting","World","Effects","Camera & HUD","P
 var values:=DEFAULT.duplicate()
 var keys:=BINDINGS.duplicate()
 var draft:Dictionary
+# The match rules the player changed, kept for the next time they host.
+var house:Dictionary={}
+# Tests and probes never touch the saved file.
+var locked:bool=false
 var old_keys:Dictionary
 
 func read(path:String=FILE)->void:
@@ -47,13 +51,16 @@ func read(path:String=FILE)->void:
 		if int(cfg.get_value("options","look",0))<LOOK:
 			for id in FORMER:
 				if is_equal_approx(float(values[id]),float(FORMER[id])):values[id]=DEFAULT[id]
+		house=cfg.get_value("host","rules",{})
 	keys_apply()
 func save(path:String=FILE)->void:
+	if locked and path==FILE:return
 	var cfg:=ConfigFile.new()
 	for id in values:cfg.set_value("options",id,values[id])
 	cfg.set_value("options","look",LOOK)
 	cfg.set_value("options","kit",KIT)
 	for id in keys:cfg.set_value("bindings",id,keys[id])
+	cfg.set_value("host","rules",house)
 	cfg.save(path)
 func keys_apply()->void:
 	for id in keys:

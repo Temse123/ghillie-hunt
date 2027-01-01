@@ -77,6 +77,9 @@ var gone:Dictionary={}
 # Left on purpose, so nobody waits for them.
 var polite:Dictionary={}
 var news:Array=[]
+# Matches won since the room opened, by player token.
+var trophies:Dictionary={}
+var tallied:bool=false
 var returning:int=0
 var broke_at:int=0
 var again:float=0
@@ -139,7 +142,7 @@ func host(name_in:String,code:String,config:Dictionary,gear:Array,server:bool=fa
 	if parting:parting.close();parting=null
 	rules=R.complete(config)
 	is_host=true;passcode=code;username=name_in;kit=gear
-	gone.clear();keys.clear();room_code=""
+	gone.clear();keys.clear();trophies.clear();room_code=""
 	net=ENetMultiplayerPeer.new()
 	if local:net.set_bind_ip("127.0.0.1")
 	# A few more seats than players, so someone can come back before the old
@@ -267,7 +270,7 @@ func admit(id:int,nick:String,gear:Array)->void:
 		var one:=people.values().filter(func(v):return v.team==1).size()
 		side=1 if one*2<=people.size() else 2
 	if rules.mode==4:side=2 if stage=="field" and !warm else 1
-	people[id]={"nick":clean,"ready":id==1 and !rules.get("warmup",false),"team":side,"loaded":false,"kit":gear}
+	people[id]={"nick":clean,"ready":id==1 and !rules.get("warmup",false),"team":side,"loaded":false,"kit":gear,"wins":trophies.get(keys.get(id,""),0)}
 	var p=spawner.spawn([id,clean,gear[0],gear[1],gear[0] if gear[2]<0 else gear[2]])
 	p.team=0 if warm else side
 	p.last_seen=Time.get_ticks_msec()
@@ -567,6 +570,7 @@ func start_round()->void:
 	flight.rounds.clear();stones.flying.clear()
 	for id in people:players[id].out=!people[id].loaded
 	match_state.tell=tell_one
+	tallied=false
 	match_state.start()
 	for id in people:
 		if people[id].loaded:people[id].team=players[id].team
@@ -585,6 +589,16 @@ func enter_field(config:Dictionary,practice:bool,layout:Array)->void:
 	stage="field";last_life=-1;last_cmds.clear();silence=0
 	fresh.emit()
 	stage_changed.emit()
+
+func tally()->void:
+	var any:=false
+	for id in people:
+		var p=players.get(id)
+		if p==null or match_state.result not in [p.callsign+" wins",R.team(rules.mode,p.team)+" wins" if p.team else ""]:continue
+		any=true
+		people[id].wins=people[id].get("wins",0)+1
+		if keys.has(id):trophies[keys[id]]=people[id].wins
+	if any:sync_lobby()
 
 func back_lobby()->void:
 	if !is_host:return
@@ -819,6 +833,7 @@ func simulate()->void:
 		flight.advance(H.DT,impact)
 		if !stones.flying.is_empty():stones.advance(H.DT,land.get_world_3d().direct_space_state,stone_down)
 	match_state.tick(H.DT)
+	if match_state.phase=="over" and !tallied:tallied=true;tally()
 	if match_state.phase=="over" and match_state.left<=0:
 		back_lobby();return
 	if multiplayer.get_peers().is_empty():return

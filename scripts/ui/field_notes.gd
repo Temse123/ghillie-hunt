@@ -17,6 +17,9 @@ var sector:=-1
 var band:=-1
 var told:=0.
 var warn:=0.
+# You have stayed in one place so long that your hunter hears of it more often.
+var settled:=false
+var fired:=-99.
 # Hunter to where the crows circle.
 var crows:={}
 var croak:=0.
@@ -38,7 +41,7 @@ func setup(g):
 
 func wipe()->void:
 	for pid in crows.keys():birds(pid,crows[pid],false)
-	target=0;sector=-1;band=-1;warn=0.;medal={};others={};paid=0.;card={}
+	target=0;sector=-1;band=-1;warn=0.;settled=false;fired=-99.;medal={};others={};paid=0.;card={}
 
 func heard(kind:String,a:Array)->void:
 	match kind:
@@ -48,6 +51,13 @@ func heard(kind:String,a:Array)->void:
 				if target:game.sound.ui("contract")
 			elif a[1]>=0:game.sound.ui("mark")
 			if a[1]>=0:sector=a[1];band=a[2];told=0.
+		"settled":
+			settled=a[0]
+			if settled:game.sound.ui("note")
+		"shot":
+			if a[0]==game.session.local_id:fired=Time.get_ticks_msec()*.001
+		"down":
+			if a[1]==game.session.local_id and !game.session.warm:game.hud.fallen_why=verdict()
 		"paid":paid=3.6
 		"shot_far":game.hud.fallen_far=a[0]
 		"restless":
@@ -92,6 +102,11 @@ func _process(dt:float)->void:
 	if medal and medal.left<=0.:medal={}
 	if others and others.left<=0.:others={}
 	queue_redraw()
+
+func verdict()->String:
+	if crows.has(game.session.local_id):return "Crows were circling over you"
+	if Time.get_ticks_msec()*.001-fired<8.:return "You had just fired"
+	return {"Moving":"You were moving","Standing tall":"You were standing tall","No cover near":"You had no cover near","In full light":"You were in full light"}.get(reason,"You were well hidden")
 
 # How much you show, from your own light, stance, movement and the cover beside you.
 func gauge(p)->void:
@@ -147,10 +162,10 @@ func _draw()->void:
 	var y:=30.+(136. if game.cfg.values.meter else 0.)
 	if !p.out:
 		var hunting:bool=s.rules.mode==6 and !s.warm and m.phase=="live"
-		var tall:=(104. if hunting else 0.)+(36. if p.alive() else 0.)+(46. if p.alive() and (warn>0. or crows.has(s.local_id)) else 0.)
+		var tall:=(104. if hunting else 0.)+(36. if p.alive() else 0.)+(46. if p.alive() and (warn>0. or settled or crows.has(s.local_id)) else 0.)
 		if tall:
 			draw_rect(Rect2(x-252*k,y-10*k,264*k,(tall+14.)*k),Color(.02,.027,.023,.46))
-			draw_rect(Rect2(x-252*k,y-10*k,2,(tall+14.)*k),Color(Look.WARN if warn>0. or crows.has(s.local_id) else Look.TEXT,.5))
+			draw_rect(Rect2(x-252*k,y-10*k,2,(tall+14.)*k),Color(Look.WARN if warn>0. or settled or crows.has(s.local_id) else Look.TEXT,.5))
 		if hunting:y=contract(s,p,x,y,k)
 		if p.alive():
 			y=exposed(x,y,k)
@@ -160,6 +175,9 @@ func _draw()->void:
 			elif warn>0.:
 				ink(Vector2(x,y+22*k),"MOVE ON",18*k,Look.WARN,Look.BOLD)
 				ink(Vector2(x,y+40*k),"Crows gather in %d s"%ceili(warn),14*k,SOFT)
+			elif settled:
+				ink(Vector2(x,y+22*k),"HERE TOO LONG",18*k,Look.WARN,Look.BOLD)
+				ink(Vector2(x,y+40*k),"Your hunter gets more reports",14*k,SOFT)
 	honours(k)
 
 func contract(s,p,x:float,y:float,k:float)->float:

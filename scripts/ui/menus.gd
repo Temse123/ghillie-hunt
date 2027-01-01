@@ -60,6 +60,7 @@ var knob:ImageTexture
 
 func init(g)->void:
 	game=g;cfg=g.cfg
+	rules=R.complete(R.DEFAULT.merged(cfg.house,true))
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	theme=Theme.new()
 	theme.default_font=Look.BODY
@@ -313,8 +314,8 @@ func home(reason:String="")->void:
 	var side:=region(-452,-92)
 	var list:=stack(side,380,2)
 	list.anchor_top=1;list.anchor_bottom=1;list.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	for v in [["Host match",host_menu,"Open a room for 2 to 16 friends."],["Join match",join_menu,"Enter a friend's address, or look on your own network."],["Loadout",open_loadout,"Choose your ghillie suit and rifle."],["Map",open_maps,"See the field in summer and in snow."],["Settings",open_settings,"Picture, sound, controls and camera."],["Quit",game.quit_game,"Leave the game."]]:
-		var b:=entry(list,v[0],v[1],false,36,56)
+	for v in [["Host match",host_menu,"Open a room for 2 to 16 friends."],["Join match",join_menu,"Enter a friend's room code, or look on your own network."],["Loadout",open_loadout,"Choose your ghillie suit and rifle."],["Map",open_maps,"See the field in summer and in snow."],["How to play",open_help,"The hunt, your tools and the keys, on one page."],["Settings",open_settings,"Picture, sound, controls and camera."],["Quit",game.quit_game,"Leave the game."]]:
+		var b:=entry(list,v[0],v[1],false,34,48)
 		b.mouse_entered.connect(func():about.text=v[2])
 		b.mouse_exited.connect(func():about.text="")
 	var foot:=HBoxContainer.new();foot.add_theme_constant_override("separation",24)
@@ -351,7 +352,8 @@ func refresh_servers()->void:
 		info.set_anchors_and_offsets_preset(PRESET_CENTER_RIGHT)
 		info.grow_horizontal=Control.GROW_DIRECTION_BEGIN;info.position.x-=16
 func choose_server(data:Dictionary)->void:
-	cfg.values.ip=data.ip;cfg.values.port=data.port
+	# A remembered room code would otherwise take the place of the address.
+	cfg.values.room="";cfg.values.ip=data.ip;cfg.values.port=data.port
 	join_menu()
 
 const Room=preload("res://scripts/networking/room.gd")
@@ -464,16 +466,18 @@ func host_menu()->void:
 	if editing:
 		btn(line,"Back",leave_rules)
 		btn(line,"Apply",func():
+			keep_rules()
 			game.session.passcode=code
 			editing=false
 			game.session.set_rules(rules)
 			if screen=="host":lobby(),true)
 		return
 	btn(line,"Back",home)
+	btn(line,"Default rules",func():rules=R.DEFAULT.duplicate();host_menu())
 	btn(line,"Create lobby",func():
 		game.session.port=port.text.to_int()
 		if game.session.port<1024 or game.session.port>65535:show_note("Choose a UDP port from 1024 to 65535.");return
-		cfg.values.port=game.session.port;cfg.save()
+		cfg.values.port=game.session.port;keep_rules()
 		if opening:return
 		if cfg.values.online:
 			opening=true
@@ -484,6 +488,37 @@ func host_menu()->void:
 		var err=game.session.host(cfg.values.name,code,rules,cfg.kit())
 		if err!=OK:show_note("This port is busy. Choose another port.")
 		elif cfg.values.online:game.open_online(),true)
+
+# Only what differs from the defaults is saved, so improved defaults still arrive.
+func keep_rules()->void:
+	cfg.house={}
+	for id in R.DEFAULT:
+		if rules.get(id)!=R.DEFAULT[id]:cfg.house[id]=rules[id]
+	cfg.save()
+
+func open_help()->void:
+	from_page=origin()
+	panel("help")
+	top_bar("","How to play")
+	var cols:=body(48)
+	var key:=func(id:String)->String:return cfg.key_title(id)
+	var pages:=[
+		["The hunt",[["Your contract","Top right is the one hunter you are after, with a rough direction and distance now and then. Tagging them is worth 3 points, anyone else 1. Somebody holds a contract on you too."],["One shot is enough","You are back after %d seconds, and told from how far the shot came."%int(R.RESPAWN[6])],["Shoot, then move","Crows gather over anyone who fires and stays."],["Don't settle in","After a minute in one place your hunter gets reports more often. So does everyone in the last two minutes."],["Ties","Go to overtime. Taking the lead wins it."]]],
+		["Staying hidden",[["Exposure","Shows how visible you are, and why. Shade, tall grass, trunks and a low body help. Moving gives you away."],["Noise","Bottom left is how far your steps carry. Crouch to be quiet, crawl to be silent."],["Signs","Grass stays bent for a while where somebody walked, and startled birds fly up."],["Your suit","Hold %s in a match to change it. Match the ground you will lie on."%key.call("ghillie")]]],
+		["Your tools",[["Scope","%s to aim, mouse wheel to zoom, %s to hold your breath."%[key.call("aim"),key.call("breath")]],["Distance","%s raises the binoculars, and %s then measures. Set the scope to it with %s and %s."%[key.call("glass"),key.call("fire"),key.call("zero_up"),key.call("zero_down")]],["Wind","Pushes long shots sideways, the same way the grass leans."],["Steady aim","Lie down or rest the rifle on a wall, sill or log."],["Stone","%s throws one, to make a noise somewhere else."%key.call("throw")],["Mark","%s shows a spot to your team while you use the binoculars."%key.call("mark")]]]]
+	for p in pages:
+		var c:=fill(stack(cols,0,10))
+		heading(c,"",p[0],36)
+		for item in p[1]:
+			var v:=stack(c,0,1)
+			caption(v,item[0],ACCENT)
+			flow(text(v,item[1],16,TEXT)).custom_minimum_size.x=260
+	var k:=stack(cols,250,5)
+	heading(k,"","Keys",36)
+	for pair in [["Sprint","sprint"],["Crouch","crouch"],["Lie down","prone"],["Jump","jump"],["Slide","slide"],["Reload","reload"],["Map","map"],["Scores","scores"],["Camera","camera"],["Ready","ready"],["Lobby","lobby"]]:
+		var line:=row(k)
+		fill(text(line,pair[0],16,DIM));text(line,cfg.key_title(pair[1]),16,TEXT,Look.HEAD)
+	btn(actions(),"Back",return_page,true)
 
 func edit_rules()->void:
 	editing=true
@@ -572,7 +607,7 @@ func card(parent:Control,i:int)->void:
 const RULE_HELP={
 	"limit":"The first to reach this many points wins. In Stalk your contract is worth 3 and anyone else 1.",
 	"radar":"Rivals are never on the map. Own team also shows where your teammates are.",
-	"restless":"After you fire, staying within 15 m of the spot for this long brings crows circling over it. You are warned first, and moving on sends them away. Waiting without firing never does.",
+	"restless":"After you fire, staying within 15 m of the spot for this long brings crows circling over it. You are warned first, and moving on sends them away. Waiting without firing never does. In Stalk, zero also turns off the extra reports about someone who stays in one place for a minute.",
 	"signs":"Trampled grass and crawl trails for about 40 seconds, flattened hides and spent cases. The same for everyone.",
 	"wind":"Wind pushes bullets sideways, more the farther they fly.",
 	"glint":"A scope aimed towards the sun can flash and give its owner away.",
@@ -899,6 +934,8 @@ func refresh_lobby()->void:
 		var h:=row(shell)
 		h.custom_minimum_size.y=28
 		fill(text(h,str(p.nick).to_upper(),20,TEXT,Look.HEAD))
+		var won:int=p.get("wins",0)
+		if won:caption(h,"%d win%s"%[won,"" if won==1 else "s"],ACCENT)
 		if id==1:caption(h,"Host")
 		if p.team:caption(h,R.team(s.rules.mode,p.team),tint)
 		var status:=caption(h,"Loading" if s.warm and !p.loaded else "Ready" if p.ready else "Not ready",ACCENT if p.ready else DIM)
@@ -923,6 +960,7 @@ func pause_menu()->void:
 	entry(c,"Resume",resume)
 	if s.warm:entry(c,"Lobby",lobby)
 	entry(c,"Loadout",open_loadout)
+	entry(c,"How to play",open_help)
 	entry(c,"Settings",open_settings)
 	if s.is_host and !s.warm:entry(c,"Return everyone to lobby",s.back_lobby)
 	entry(c,"Leave match",leave_match)
@@ -1038,7 +1076,7 @@ func escape()->void:
 	if screen!="":game.sound.ui("back")
 	match screen:
 		"settings":cancel_settings()
-		"loadout":return_page()
+		"loadout","help":return_page()
 		"maps":leave_maps()
 		"confirm":revert()
 		"paused":resume()

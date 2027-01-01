@@ -29,6 +29,11 @@ var round_id:int=0
 
 # Seconds the match waits for a dropped player when only one is left.
 var hold:float=0
+# Time ran out on a tie. Whoever takes the lead wins.
+var extra:bool=false
+const EXTRA=60.
+var hurried:bool=false
+
 func _init(r:Dictionary,players:Dictionary,notify:Callable,spawn:Callable)->void:
 	rules=r;peers=players;event=notify;respawn=spawn
 	zone=R.reach(r)
@@ -161,7 +166,12 @@ func tick(dt:float)->void:
 		finish("Waiting for friends")
 		return
 	referee.tick(peers,rules.get("restless",30),elapsed)
-	if rules.mode==STALK:ring.tick(peers,elapsed)
+	if rules.mode==STALK:
+		# Short matches have no slow middle part to speed up.
+		var final:bool=rules.minutes>=4 and left<Ring.FINAL
+		if final and !hurried:
+			hurried=true;event.call("note",["Final two minutes   •   Reports every 10 seconds"])
+		ring.tick(peers,elapsed,left if final else INF,rules.get("restless",30)>0)
 	var counts:=[0,0,0]
 	var in_hill:=[0,0,0]
 	var last=null
@@ -190,7 +200,19 @@ func tick(dt:float)->void:
 		finish("Draw")
 		for p in peers.values():
 			if p.alive():result=p.callsign+" wins"
-	if left<=0:time_up()
+	if phase!="live":return
+	if left<=0 and !extra and rules.mode not in [4,5] and tied():
+		extra=true;left=EXTRA
+		event.call("note",["Overtime   •   Next to take the lead wins"])
+	elif left<=0 or extra and !tied():time_up()
+
+func tied()->bool:
+	if R.teamed(rules):return int(scores[1])==int(scores[2])
+	var best:=[]
+	for p in peers.values():
+		if !p.out:best.append(p.score)
+	best.sort()
+	return best.size()>1 and best[-1]==best[-2]
 
 func flags_tick(dt:float)->void:
 	for t in [1,2]:
@@ -218,6 +240,6 @@ func flags_tick(dt:float)->void:
 					break
 
 func snapshot()->Array:
-	return [phase,left,day,scores,hill,owner,flags,zone,result,elapsed]
+	return [phase,left,day,scores,hill,owner,flags,zone,result,elapsed,extra]
 func receive(a:Array)->void:
-	phase=a[0];left=a[1];day=a[2];scores=a[3];hill=a[4];owner=a[5];flags=a[6];zone=a[7];result=a[8];elapsed=a[9]
+	phase=a[0];left=a[1];day=a[2];scores=a[3];hill=a[4];owner=a[5];flags=a[6];zone=a[7];result=a[8];elapsed=a[9];extra=a[10]
