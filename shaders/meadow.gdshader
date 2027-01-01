@@ -15,6 +15,9 @@ uniform vec3 petals[4]:source_color;
 uniform float motion=1.;
 uniform float rain=0.;
 uniform bool preview=false;
+// How tall the field stands. Set by measurement, so a crouched hunter is as hard to
+// hide as before the cards grew fuller. The same at every quality level.
+uniform float stature=1.;
 // Lowers the grass along a line of sight. Only the bullet camera uses it.
 uniform float lane=0.;
 uniform vec3 lane_a=vec3(0.);
@@ -51,10 +54,14 @@ void vertex(){
  if(COLOR.a>.85&&COLOR.a<.95){
   COLOR.rgb=petals[int(clamp((field.r-.5)*1.7+.5+.5*(h.z-.5),0.,.999)*4.)]*(.55+.5*COLOR.g);
  }
- // Never lower than the clump was planted, a little higher in places.
+ // A little higher in places.
  float height=max(VERTEX.y,0.);
- VERTEX.y+=height*(.07*smoothstep(.36,.66,field.a)+.02*h.z);
+ VERTEX.y+=height*(stature-1.+.07*smoothstep(.36,.66,field.a)+.02*h.z);
  float bend=height*height;
+ // Growth on paths is a tall clump pressed low. Draw it together, or it stands as
+ // a hollow ring of dark roots.
+ float squat=1.-smoothstep(.22,.62,length(MODEL_MATRIX[1].xyz)/length(MODEL_MATRIX[0].xyz));
+ VERTEX.xz*=1.-.5*squat;
  // Each clump leans its own way, and rank patches lie over together. Under snow
  // the tips bow further.
  vec2 lean=(h.xy-.5)*(.24+.14*snow)+(field.rg-.5)*.62*smoothstep(.46,.72,field.b);
@@ -76,7 +83,8 @@ void vertex(){
  dye=mix(dye,vec3(.97,.98,.94)*(.92+.16*h.x),crop*.72);
  warmth*=1.-.75*crop;
  coat=vec4(dye,warmth);
- site=vec4(shade,height,solid,detail);
+ // Light reaches the foot of short growth.
+ site=vec4(shade,mix(height,.38+.55*height,squat*.85),solid,detail);
  if(preview){VERTEX.y*=mix(.19,1.,smoothstep(2.5,4.4,length(w.xz-vec2(0.,1.2))));}
  if(lane>0.){
   vec2 run=lane_b.xz-lane_a.xz;
