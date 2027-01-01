@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.2
+# Ghillie Hunt 1.3
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,23 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.2**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.2.exe) | The newest version. Everyone in a match needs the same one. |
+| [**1.3**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.3.exe) | The newest version. Everyone in a match needs the same one. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## Keep the hunt moving   ·   1.3
+
+- **No camping in Stalk.** After a minute within 20 m of one place, your hunter gets reports about you every 12 seconds instead of 25. You are told. In the last two minutes everyone gets them every 10 seconds.
+- **Overtime.** A tie gets one more minute, and the next to take the lead wins. Infection and Battle Royale end as before.
+- **What showed you.** After a tag you see what showed you most, such as moving, standing tall or having just fired.
+- **How to play** in the main menu and the match menu explains the hunt, the tools and the keys on one page.
+- **Wins** are counted in the lobby until the host closes the room.
+- **Your match rules are remembered.** **Default rules** on the host page resets them.
+- **Fairer tall grass.** It hides a crouched hunter about as well as it did in 1.0.2, on every quality preset.
+- **Clearer view.** The rifle sits lower at the hip, short grass on paths looks like real tufts, and the shades behind the compass and the contract are soft.
+- **Fixed:** picking a room from the local server list could fill in an old room code.
+- **Everyone needs 1.3.** Older versions cannot join a 1.3 room, or the other way round. The game says so.
 
 ## Online play made easy   ·   1.2
 

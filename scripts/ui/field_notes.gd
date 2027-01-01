@@ -164,8 +164,8 @@ func _draw()->void:
 		var hunting:bool=s.rules.mode==6 and !s.warm and m.phase=="live"
 		var tall:=(104. if hunting else 0.)+(36. if p.alive() else 0.)+(46. if p.alive() and (warn>0. or settled or crows.has(s.local_id)) else 0.)
 		if tall:
-			draw_rect(Rect2(x-252*k,y-10*k,264*k,(tall+14.)*k),Color(.02,.027,.023,.46))
-			draw_rect(Rect2(x-252*k,y-10*k,2,(tall+14.)*k),Color(Look.WARN if warn>0. or settled or crows.has(s.local_id) else Look.TEXT,.5))
+			var half:=Vector2(200,tall*.5+46.)*k
+			draw_texture_rect(game.hud.shade_tex,Rect2(Vector2(x-96*k,y+tall*.5*k)-half,half*2.),false,Color(1,1,1,.72))
 		if hunting:y=contract(s,p,x,y,k)
 		if p.alive():
 			y=exposed(x,y,k)
@@ -217,7 +217,9 @@ func exposed(x:float,y:float,k:float)->float:
 	return y+34*k
 
 func honours(k:float)->void:
-	var y:float=size.y*(.8 if game.scoped else .63)+52*k
+	var y:float=size.y*(.8 if game.scoped else .63)+70*k
+	# The lower half then tells who tagged you.
+	if !game.session.me().alive():y=size.y*.34
 	if medal:
 		var a:=clampf(medal.left*2.5,0.,1.)
 		var title:String=MEDALS.get(medal.key,"").to_upper()
