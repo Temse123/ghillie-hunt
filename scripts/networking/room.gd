@@ -16,7 +16,9 @@ const R=preload("res://resources/rules.gd")
 const LETTERS="ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const LENGTH=8
 const ROUNDS=4000
-const WAIT=12.
+# Seconds to wait for the message board, and then for the host to answer.
+const REACH=12.
+const WAIT=8.
 static var board:="https://ntfy.sh"
 static var mirrors:=[["stun.l.google.com",19302],["stun.cloudflare.com",3478]]
 # off, trying, ready or failed for a host. A guest is done once it has met the host.
@@ -44,6 +46,7 @@ var tries:int=0
 var hunting:bool=false
 var hunt_time:float=0
 var knock_time:float=0
+var wait:float=0
 var nonce:String=""
 var seen:Dictionary={}
 var punching:Dictionary={}
@@ -192,7 +195,7 @@ func seek(text:String)->void:
 	close()
 	var mine:=run
 	use_code(text)
-	hunting=true;hunt_time=0;knock_time=0
+	hunting=true;hunt_time=0;knock_time=0;wait=0
 	nonce=Crypto.new().generate_random_bytes(8).hex_encode()
 	set_state("trying")
 	probing=true
@@ -212,7 +215,9 @@ func set_state(value:String,reason:="")->void:
 	state=value;why=reason;changed.emit()
 
 func lan()->Array:
-	return [session.local_ip(),session.port if session.is_host else local_port]
+	# The router knows best which network adapter faces it.
+	var ip:String=router.lan_ip if router and !router.lan_ip.is_empty() else session.local_ip()
+	return [ip,session.port if session.is_host else local_port]
 
 func say(info:Dictionary)->void:
 	var h:=HTTPRequest.new()
@@ -329,11 +334,12 @@ func answered(info:Dictionary)->void:
 func search(dt:float)->void:
 	hunt_time+=dt
 	knock_time-=dt
+	if listening:wait+=dt
 	if listening and knock_time<=0:
-		knock_time=3.
+		knock_time=2.5
 		say({"k":"knock","id":nonce,"v":R.NET_REV,"out":outside,"lan":lan()})
-	if hunt_time>WAIT:
-		var heard:=listening
+	if wait>WAIT or hunt_time>REACH+WAIT or wait==0. and hunt_time>REACH:
+		var heard:=wait>2.
 		hunting=false;set_state("met")
 		if stream:stream.close()
 		stream=null

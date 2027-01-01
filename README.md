@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.1
+# Ghillie Hunt 1.2
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,20 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.1**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.1.exe) | The newest version. Everyone in a match needs the same one. |
+| [**1.2**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.2.exe) | The newest version. Everyone in a match needs the same one. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## Online play made easy   ·   1.2
+
+- **Room codes.** The lobby shows a code such as **K7MP-2XQD**. Friends choose **Join match** and type it. Most routers need no setup. Joining by address still works.
+- **Dropped players get back in.** If your connection breaks, the game reconnects by itself for up to a minute. You keep your score, falls and team, and a duel waits for you.
+- **Fair hits with lag.** The host checks a shot against what the shooter saw. On a test line with 180 ms delay and lost packets, 11 of 11 shots at a sprinting hunter counted. In 1.1 it was 6 of 11.
+- **Smoother hunters.** Others move evenly on uneven connections instead of jumping ahead and back.
+- **Less upload for the host.** About 4 Mbit/s with 16 guests instead of 10, although updates now go out 30 times a second instead of 20.
+- **See the connection.** The scoreboard and the lobby show everyone's delay. A warning appears while your connection is slow or interrupted, and the game says when the host closes the room.
+- **Everyone needs 1.2.** Older versions cannot join a 1.2 room, or the other way round. The game says so.
 
 ## Tidied up   ·   1.1
 
@@ -227,30 +237,38 @@ For a quick solo test, choose **Host match → Create lobby**, then **Practice**
 ## Play a private match
 
 1. Everyone should use the same build. The host chooses **Host game**, sets a call sign, mode, map, password if desired and match rules, then selects **Create lobby**. The scrollable right column has the additional movement, visibility, timing and equipment rules.
-2. Use **Copy online address** for friends elsewhere. Use **Copy local network address** for friends on the same network. They paste it into **Join game**. They enter the room password separately. Enabling **List game on LAN** also advertises the room in the local server browser.
+2. Use **Copy room code** and send the code to your friends. They type it into **Join match**, and the password separately if there is one. **Copy local network address** is for friends on the same network who want to join by address. Enabling **List game on LAN** also advertises the room in the local server browser.
 3. Guests can choose a loadout, switch teams in team modes, and practise on the map. **Y** shows the host that they are ready. Only the host starts the match, whether or not everyone is ready. A late Battle Royale arrival spectates until the next game.
 4. The match menu does not stop other players. Press Escape to return everyone to the warm-up as host or leave the match. After a result everyone returns to the warm-up in 12 seconds.
 
 ### Across the internet
 
-The game connects directly over UDP. By default the host listens on **UDP 29836**. With **Open to friends online** enabled on the host screen, the game asks the router to forward that port while you host. It contacts only your own network for this, never an outside service. When the lobby says **Router port open**, choose **Copy online address** and send it to your friends. The port is closed again when you leave. If the game stops unexpectedly, most routers drop it within an hour.
+Keep **Open to friends online** on when you host. The lobby then shows a room code. The code stays the same until you close the game.
 
-The game cannot test the connection from outside, so the first join by a friend is the real check. If Windows asks about network access for Ghillie Hunt, allow it on the network you are using. Set a room password, because anyone with the address can try to join.
+The PCs connect directly to each other over UDP. By default the host listens on **UDP 29836**. To find each other they use three free public services, which see the players' internet addresses like any website does:
+
+- **stun.l.google.com** and **stun.cloudflare.com** tell a PC how the internet sees it.
+- **ntfy.sh** passes two or three short messages between host and guest. They are encrypted with a key made from the room code, and the game asks ntfy.sh not to store them. The match itself never goes through it.
+
+With **Open to friends online** off, and when friends join by address, none of them are used. The game also asks your router to open the port with UPnP, PCP or NAT-PMP, which helps friends behind strict networks. The port is closed again when you leave.
+
+If Windows asks about network access for Ghillie Hunt, allow it on the network you are using. Anyone with the code can try to join and can see the players' internet addresses, so share it only with people you trust, and set a password if it might spread.
+
+**If a friend cannot get in:** some networks, such as mobile hotspots, offices and a few routers, do not allow direct connections. Try again once, then let someone else host. If that does not help either, forward the UDP port to the hosting PC by hand.
 
 If the lobby reports a problem:
 
-- **Your router does not open ports by itself.** Turn on UPnP in the router settings if it has it, then choose **Try again**. Otherwise forward the UDP port to the hosting PC by hand. The lobby cannot see a port forwarded by hand, so it keeps showing this message, but friends can join.
+- **The service that matches room codes cannot be reached.** Check your internet connection, then choose **Try again**. Friends can still join by address if your router opens the port, or if you forward it by hand.
+- **Your router is strict.** Turn on UPnP in the router settings if it has it, or forward the UDP port to the hosting PC by hand.
 - **AT&T gateways** have no automatic setup. Open the router address shown in the lobby, then **Firewall → NAT/Gaming → Custom Services**. Add a UDP service for port 29836, then assign it to the hosting PC. The page asks for the access code on the router's label.
 - **A VPN is carrying this PC's internet traffic.** Turn the VPN off while hosting.
 - **Windows Firewall** remembers the game by its folder. Allow it again if you move the game or unpack a new version somewhere else.
 - **No public internet address.** Your provider shares one address between homes, or there is a second router in front of yours. Port forwarding on your router alone cannot fix this. Let a friend host, ask the provider for a public address, or use a private virtual network.
 - **Another device already uses this port.** Host again with a different UDP port.
 
-Without automatic setup, use a reachable private network address, a reachable dedicated server, or your router's UDP port forwarding to the hosting PC. In the last case share the reachable public address and port privately. Check the relevant Windows firewall rule for the game on the intended network. Only the host needs inbound game traffic. The game never changes Windows firewall settings.
+The game never changes Windows firewall settings. The optional LAN browser uses UDP 29837 on the local network. There is no relay, public directory or account. Two networks that both refuse direct connections can only meet through a forwarded port or a private virtual network shared by friends.
 
-The optional LAN browser uses UDP 29837 on the local network. Direct joining still works if discovery broadcasts are blocked. There is no public directory, relay, account service, NAT traversal or lobby-code service. UPnP, PCP and NAT-PMP are the only automatic setup. Carrier-grade NAT can prevent unsolicited inbound connections. A private virtual network shared by friends is an alternative.
-
-Use trusted participants and a unique room password. ENet traffic here is unencrypted. The password is a room access check. The host owns the match. Leaving as host closes the room. A disconnected guest can rejoin by address as a new player. Scores do not follow a reconnect.
+ENet traffic here is unencrypted, and the password is only a room access check. The host owns the match, so leaving as host closes the room.
 
 ## Controls
 

@@ -358,6 +358,9 @@ const Room=preload("res://scripts/networking/room.gd")
 var opening:=false
 var step:Label
 var code_label:Label
+# The connection delay beside each name in the lobby.
+var delays:Dictionary={}
+var delay_wait:float=0
 func join_menu()->void:
 	panel("join",false)
 	top_bar("home")
@@ -882,6 +885,7 @@ func refresh_lobby()->void:
 	if shown_rules!=game.session.rules.hash():
 		lobby();return
 	for node in roster.get_children():node.queue_free()
+	delays.clear()
 	var s=game.session
 	tally.text="HUNTERS   %d / %d   ·   %d OF %d READY"%[s.people.size(),R.capacity(s.rules),s.people.values().filter(func(o):return o.ready).size(),s.people.size()]
 	refresh_count()
@@ -899,8 +903,16 @@ func refresh_lobby()->void:
 		if p.team:caption(h,R.team(s.rules.mode,p.team),tint)
 		var status:=caption(h,"Loading" if s.warm and !p.loaded else "Ready" if p.ready else "Not ready",ACCENT if p.ready else DIM)
 		status.custom_minimum_size.x=74
-		if id!=1 and s.players.has(id) and s.players[id].lag>0:status.text+="   ·   %d ms"%s.players[id].lag
 		status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		delays[id]=text(h,"",15,DIM,Look.small_digits)
+		delays[id].custom_minimum_size.x=58
+		delays[id].horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	show_delays()
+func show_delays()->void:
+	for id in delays:
+		if !is_instance_valid(delays[id]):continue
+		var p=game.session.players.get(id)
+		delays[id].text="%d ms"%p.lag if p and p.lag>0 and id!=1 else ""
 func pause_menu()->void:
 	panel("paused",false)
 	var s=game.session
@@ -929,7 +941,7 @@ func online_panel(parent:Control,compact:bool=false)->void:
 		online_button=fill(btn(holder,"",online_action,false,38))
 		online_copy=fill(btn(holder,"Copy online address",copy_online,false,38))
 	lan_label=text(parent,"",14,DIM)
-	fill(btn(holder,"Copy local network address" if s.is_host else "Copy server address",copy_address,false,38))
+	fill(btn(holder,"Copy local network address" if s.is_host else "Copy room code" if !s.room_code.is_empty() else "Copy server address",copy_address,false,38))
 	refresh_online()
 func refresh_online()->void:
 	var s=game.session
@@ -977,6 +989,9 @@ func copy_online()->void:
 	DisplayServer.clipboard_set(r.public_ip+":"+str(r.public_port if r.public_port else game.session.port))
 	show_note("Online address copied. Send it to your friends.")
 func copy_address()->void:
+	if !game.session.room_code.is_empty():
+		DisplayServer.clipboard_set(Room.pretty(game.session.room_code))
+		show_note("Room code copied.");return
 	DisplayServer.clipboard_set(game.session.address+":"+str(game.session.port))
 	show_note("Address copied.")
 func leave_match()->void:game.session.leave()
@@ -1015,6 +1030,8 @@ func _process(dt:float)->void:
 		timer-=dt;counter.text="KEEP THIS DISPLAY MODE?   "+str(ceili(timer))
 		if timer<=0:revert()
 	if screen=="lobby" and game.session.countdown>0 and is_instance_valid(note):note.text="MATCH STARTS IN  %d"%ceili(game.session.countdown)
+	delay_wait-=dt
+	if screen=="lobby" and delay_wait<=0:delay_wait=.5;show_delays()
 	if screen=="connecting" and is_instance_valid(step) and step.text!=game.session.progress+"…":step.text=game.session.progress+"…"
 	if load_meter and game.field:load_meter.value=game.field.progress*100
 func escape()->void:

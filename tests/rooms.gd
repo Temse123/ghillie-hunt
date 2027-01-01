@@ -40,6 +40,10 @@ func basics()->void:
 	var hit:=Shots.capsule(Vector3(0,1,-5),Vector3(0,1,5),Vector3.ZERO,1.8,.35)
 	check(!hit.is_empty() and absf(hit[0].z+.35)<.001 and Shots.capsule(Vector3(.4,1,-5),Vector3(.4,1,5),Vector3.ZERO,1.8,.35).is_empty(),"body shape")
 	p.queue_free()
+func press(label:String)->void:
+	for b in g.menu.find_children("*","Button",true,false):
+		if b.text.to_upper()==label:b.pressed.emit();return
+	check(false,"button "+label)
 func rival():
 	for p in g.session.players.values():
 		if p!=g.session.me():return p
@@ -54,17 +58,18 @@ func run()->void:
 	var s=g.session
 	s.port=31940;g.room.own="ABCDEFGH"
 	if hosting:
-		await g.room.probe(s.port)
+		g.cfg.values.port=s.port;g.cfg.values.online=true;g.cfg.values.name="Host"
+		g.menu.rules=g.R.DEFAULT.merged({"warmup":false,"mode":0,"respawn":1.},true)
+		g.menu.host_menu()
+		press("CREATE LOBBY")
+		if !await until(func():return s.is_host and s.stage=="lobby","the lobby opens",8000):return
 		check(g.room.outside==["127.0.0.1",31940],"sees its own address")
-		var r:Dictionary=g.R.DEFAULT.merged({"warmup":false,"mode":0,"respawn":1.},true)
-		check(s.host("Host","",r,g.cfg.kit())==OK,"host");g.room.host()
 	else:
 		await create_timer(3.).timeout
 		g.menu.join_menu()
 		for e in g.menu.find_children("*","LineEdit",true,false):
 			if e.placeholder_text=="ABCD-EFGH":e.text="abcd efgh"
-		for b in g.menu.find_children("*","Button",true,false):
-			if b.text.to_upper()=="CONNECT":b.pressed.emit()
+		press("CONNECT")
 	if !await until(func():return s.stage=="lobby" and s.people.size()==2,"both in the lobby"):return
 	if hosting:
 		if !await until(func():return g.room.state=="ready" and is_instance_valid(g.menu.code_label) and g.menu.code_label.visible and g.menu.code_label.text=="ABCD-EFGH","the lobby shows the code",5000):return

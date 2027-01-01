@@ -46,6 +46,18 @@ avatar.gd fall() gives each part a realistic weight, about 80 kg in all, and onl
 
 tests/bullet.gd covers the camera (--part=check, look or speed). tests/duel.gd runs as two copies, one with -- --host. tests/falls.gd measures how far bodies travel in ten situations; a standing shot moved them 2.1 m before and about half a metre now.
 
+## Online play 1.2
+
+`scripts/networking/room.gd` joins by room code. Both sides ask two STUN servers for their outside address from the port the match will use, then swap addresses through an ntfy.sh topic. Topic and keys are HMACs of a stretched code, messages are AES-CBC with an HMAC, sent with `Cache: no`. The host then sends small STUN indications towards the guest from its ENet socket (`socket_send`), so both routers let the connection through. On the same home network the local address is tried first. It uses no relay.
+
+`scripts/networking/wire.gd` packs other hunters into 47 bytes. A player's own state keeps full precision for prediction. The match state goes along when it changes and twice a second. Clients draw others slightly in the past from timestamped reports (`Hunter.chart`, `follow`), with a delay that adapts to jitter. Commands carry the time the player was seeing. The host remembers 0.4 s of positions and checks rounds against the matching moment, at most 0.3 s back, while the round flies faster until it has caught up (`Ballistics.past`).
+
+A random token identifies a player who reconnects. The host keeps points, falls and team for the same match, and a match with one player left waits 35 s. Goodbyes are sent before a room closes, so only real breaks cause reconnecting.
+
+New RPC names must sort after `reject`, or older versions are not turned away with a message.
+
+Tests: `tests/rooms.gd` (codes, lobby, break and return, two copies), `tests/lag.gd` (hits and smoothness over a bad line) and `tests/helpers.py` (stand-in message board, STUN server and bad line). `tests/board.gd` tries the real services from one PC. Measured with `tests/capacity.gd`, 16 guests: 509 kB/s from the host at 30 updates a second, 1,231 kB/s in 1.1 at 20. With 70 to 100 ms each way and 5% loss, 11 of 11 shots at a sprinting hunter counted, and 6 of 11 in 1.1.
+
 ## Online hosting 0.9.5
 
 networking/router.gd reads the default routes from Windows, then tries UPnP and PCP/NAT-PMP on the preferred adapter, then on the others, then UPnP once more with a longer wait. A failed search takes about 16 seconds on one adapter. HuntRouter.job.stop ends it early between steps. public_port can differ from the match port with PCP and NAT-PMP. status_page reads the public address from the open status page of AT&T gateways and finds nothing on other routers. HuntRouter.manual says whether forwarding by hand would help. The game cannot detect a port forwarded by hand.

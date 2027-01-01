@@ -142,7 +142,9 @@ func host(name_in:String,code:String,config:Dictionary,gear:Array,server:bool=fa
 	gone.clear();keys.clear();room_code=""
 	net=ENetMultiplayerPeer.new()
 	if local:net.set_bind_ip("127.0.0.1")
-	var ok:=net.create_server(port,16,4)
+	# A few more seats than players, so someone can come back before the old
+	# connection has run out, or be told why they cannot join.
+	var ok:=net.create_server(port,20,4)
 	if ok!=OK:return ok
 	multiplayer.multiplayer_peer=net
 	local_id=1;admin=1;active=true
