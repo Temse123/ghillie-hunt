@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.5.4
+# Ghillie Hunt 1.5.5
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,18 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.5.4**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.4.zip) | The newest version, as one zip. Unzip it and open **Ghillie Hunt.exe**. It also plays with 1.4 to 1.5.3. |
+| [**1.5.5**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.5.zip) | The newest version, as one zip. Unzip it and open **Ghillie Hunt.exe**. It also plays with 1.4 to 1.5.4. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## Fewer freezes   ·   1.5.5
+
+- **Quicker start.** The title picture shows first and the game loads behind it. On the test PC it took 1.4 to 1.7 seconds to the first picture instead of 3.1 to 3.7, and the longest stop after it is 0.2 seconds or less.
+- **No freeze when a match opens.** Suits, rifles, shots and effects are made ready behind the loading screen. On the test PC no frame took longer than 28 ms from entering the field through aiming, shooting and a fall.
+- **New suits and rifles** are made in the background, also when somebody joins or changes loadout.
+- **The map picture** no longer holds up the end of loading.
+- The picture, grass and lighting are unchanged, and so is the average frame rate. Edge smoothing costs the most: MSAA 2× or FXAA instead of MSAA 4× saves 2 to 3 ms a frame at 1440p.
 
 ## One package   ·   1.5.4
 
