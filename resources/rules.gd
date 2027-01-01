@@ -5,7 +5,7 @@ const MODES=["Free for All","King of the Hill","Team Deathmatch","Capture the Fl
 const MAP_REV=4
 # Raise when builds can no longer play together. It travels where older builds
 # send MAP_REV, so either side turns the other away with a clear message.
-const NET_REV=103
+const NET_REV=104
 # Map#4 is the only map left. It keeps its number, which the terrain is grown from.
 const MAPS={3:"Map#4"}
 const MAP=3
@@ -18,7 +18,6 @@ static func winter(r:Dictionary)->bool:return int(r.get("season",0))==1
 static func place(r:Dictionary)->String:return MAPS[MAP]+(" Snow" if winter(r) else "")
 static func weathers(r:Dictionary)->Array:return WINTER_WEATHER if winter(r) else WEATHER
 const COLORS=[Color("e6e9c7"),Color("66d2f4"),Color("ff9f63")]
-const HILLS=[Vector2(0,0),Vector2(44,-34),Vector2(8,66),Vector2(-44,34),Vector2(-4,-70)]
 const LIMITS=[7,60,18,3,1,1,15]
 # Seconds before a tagged hunter is back. Stalk makes every tag cost something.
 const RESPAWN=[3.,3.,3.,3.,3.,3.,10.]
@@ -27,7 +26,6 @@ static func diameters()->Array:
 	var names:=[]
 	for rad in SIZES:names.append("%d m"%(rad*2))
 	return names
-const BASES=[Vector2.ZERO,Vector2(-104,8),Vector2(104,-8)]
 const DEFAULT={"aligned_strafe":true,"mode":6,"map":MAP,"season":0,"limit":15,"minutes":8,"max":16,"team_size":8,"respawn":10.0,"protect":2.0,"switch":0,"size":0,"radar":2,"hopping":false,"weather":0,"hour":6,"cycle":10,"rotate":0,"capture":1,"infected":1,"infect_speed":1.14,"infect_hp":1,"infect_gun":0,"br_team":false,"br_gun":0,"shrink":85,"accel":24.0,"brake":26.0,"drag":5.0,"air":11.0,"slide_time":0.68,"slide_drag":1.1,"stamina":9.0,"rate":20,"return":15,"speed":1.0,"drop":1.0,"mag":0,"tracers":false,"ragtime":8,"ragmax":8,"public":false,"warmup":true,"wind":1,"signs":true,"restless":30,"glint":true}
 # Rules saved or sent by an earlier version lack the newer ones, or hold a value of
 # another kind. Whatever is missing or unusable falls back to its default.
@@ -51,20 +49,16 @@ static func capacity(r:Dictionary)->int:
 	return mini(r.max,r.team_size*2) if teamed(r) else r.max
 static func radius(r:Dictionary)->float:
 	return SIZES[clampi(r.size,0,SIZES.size()-1)]
-# Map#4 has its own outline, bases and hills. The others share a round field.
-static func plan(r:Dictionary)->FieldPlan:return FieldPlan.of(radius(r)) if r.map==3 else null
+# The outline, bases and hills come from the drawn plan.
+static func plan(r:Dictionary)->FieldPlan:return FieldPlan.of(radius(r))
 static func bases(r:Dictionary)->Array:
-	var p:=plan(r)
-	return [Vector2.ZERO]+p.places(FieldPlan.BASES) if p else BASES
+	return [Vector2.ZERO]+plan(r).places(FieldPlan.BASES)
 static func hills(r:Dictionary)->Array:
-	var p:=plan(r)
-	return p.places(FieldPlan.HILLS) if p else HILLS
+	return plan(r).places(FieldPlan.HILLS)
 static func within(r:Dictionary,at:Vector2)->Vector2:
-	var p:=plan(r)
-	return p.within(at) if p else at.limit_length(radius(r))
+	return plan(r).within(at)
 # Farthest point of the field from its middle.
 static func reach(r:Dictionary)->float:
-	var p:=plan(r)
-	return p.corner if p else radius(r)
+	return plan(r).corner
 static func title(r:Dictionary)->String:
 	return MODES[r.mode]+"    /    "+place(r)

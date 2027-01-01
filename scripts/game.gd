@@ -171,17 +171,17 @@ func build_land(r:Dictionary,visible_world:bool)->void:
 	add_child(field)
 	if clock:clock.winter=R.winter(r)
 	await field.build(r,visible_world)
-	if clock:clock.thin=.25 if r.map==3 else 1.;clock.last_hour=-8
+	if clock:clock.thin=.25;clock.last_hour=-8
 	if !dedicated and token==generation:
 		field.fauna.cry.connect(sound.call_out)
 		apply_settings()
 
 func load_world()->void:
 	var r:Dictionary=session.rules
-	if !field or !field.built or field.map!=r.map or field.winter!=R.winter(r) or field.radius!=R.radius(r):
+	if !field or !field.built or field.winter!=R.winter(r) or field.radius!=R.radius(r):
 		await build_land(r,!dedicated)
 	r=session.rules
-	if session.stage!="loading" or !field or !field.built or field.map!=r.map or field.winter!=R.winter(r) or field.radius!=R.radius(r):return
+	if session.stage!="loading" or !field or !field.built or field.winter!=R.winter(r) or field.radius!=R.radius(r):return
 	if !dedicated:
 		strip()
 		apply_settings()

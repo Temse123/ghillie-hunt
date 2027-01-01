@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.0.3 (test build)
+# Ghillie Hunt 1.1
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,12 +6,15 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.0.3 test build**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.3.exe) | The newest step toward 1.1. It may have bugs, and everyone in a match needs the same version. |
-| [1.0.2 test build](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.2.exe) | An earlier step. |
-| [1.0.1 test build](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.1.exe) | An earlier step. |
-| [**0.9.9**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last regular version. |
+| [**1.1**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.1.exe) | The newest version. Everyone in a match needs the same one. |
+| [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
-A new test build appears here after every few changes.
+Older test builds are in [download](download).
+
+## Tidied up   ·   1.1
+
+- Plays the same as 1.0.3. The leftover code of Map#1 to Map#3 is gone.
+- **Everyone needs 1.1.** Older versions cannot join a 1.1 room, or the other way round.
 
 ## Clear light, living grass and real movement   ·   1.0.3 test build
 

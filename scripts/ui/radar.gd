@@ -52,27 +52,24 @@ static func plan(f,n:int=448,fine:bool=false)->Image:
 			var h:float=f.floor_at(p.x,p.y)
 			var col:=earth.lightened(clampf(.03+h*.012,0,.3))
 			if fine:col=col.lerp(wood,smoothstep(.25,1.,thick.get_pixel(i,j).r)*.85)
-			if f.plan:col=col.lerp(BLOOM,(.3 if f.winter else .62)*f.blossom(p))
+			col=col.lerp(BLOOM,(.3 if f.winter else .62)*f.blossom(p))
 			if f.trail(p.x,p.y)<2:col=PATH
 			if h<f.pond_y and f.water_distance(p.x,p.y)<1.0:col=WATER
 			if fine:
 				var bank:Vector2=f.shore(p.x,p.y)
 				if bank.x<1. and h<bank.y:col=WATER
 			if absf(fmod(h,2))<.06:col=col.darkened(.09)
-			if f.plan and f.water_distance(p.x,p.y)<0.:col=WATER
+			if f.water_distance(p.x,p.y)<0.:col=WATER
 			if f.beyond(p.x,p.y)>0.:col=Color("121613")
 			image.set_pixel(i,j,col)
 	for pt in f.cover:
 		var xy:=Vector2(pt.x,pt.z)*half/reach+Vector2.ONE*half
 		var sz:=maxi(1,int((1+123/reach)*k)) if pt.y<3 else maxi(1,int(k))
 		image.fill_rect(Rect2i(Vector2i(xy),Vector2i.ONE*sz),WOODS if pt.y<4 else Color("6d6d64"))
-	var wide:=roundi(9*k)
-	if f.plan:
-		for i in f.plan.boxes.size():
-			var b:Vector4=f.plan.boxes[i]
-			var spot:=Vector2(b.x-b.z,b.y-b.w)*half/reach+Vector2.ONE*half
-			image.fill_rect(Rect2i(Vector2i(spot),Vector2i(Vector2(b.z,b.w)*2.*half/reach)),HUT if i<FieldPlan.HOUSES.size() else LOOKOUT)
-	else:for hut in f.landmarks:image.fill_rect(Rect2i(Vector2i(hut*half/reach)+Vector2i.ONE*(n/2-wide/2),Vector2i.ONE*wide),HUT)
+	for i in f.plan.boxes.size():
+		var b:Vector4=f.plan.boxes[i]
+		var spot:=Vector2(b.x-b.z,b.y-b.w)*half/reach+Vector2.ONE*half
+		image.fill_rect(Rect2i(Vector2i(spot),Vector2i(Vector2(b.z,b.w)*2.*half/reach)),HUT if i<FieldPlan.HOUSES.size() else LOOKOUT)
 	if fine:
 		for i in 2400:
 			var at:Vector2=f.edge(i*TAU/2400.,-.6*reach/half)*half/reach+Vector2.ONE*half

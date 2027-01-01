@@ -4,7 +4,7 @@ const F=preload("res://scripts/world/forge.gd")
 const Plants=preload("res://scripts/world/foliage.gd")
 const Rules=preload("res://resources/rules.gd")
 var map:int
-# Only Map#4 follows a drawn plan. It answers for the edge, paths and buildings.
+# The drawn plan answers for the edge, paths and buildings.
 var plan:FieldPlan
 # Length around the edge divided by a full turn: the radius of a round field.
 var girth:float
@@ -47,24 +47,10 @@ var canopy:Image
 var shade_size:float
 const ATLAS=1024
 const spacing=1.5
-const pond=Vector2(-6,37)
 const pond_y=-1.8
-# Pairs sit opposite each other so neither team starts nearer to more shelter.
-const CABINS=[Vector2(-62,-26),Vector2(62,26),Vector2(-31,88),Vector2(33,-88),Vector2(-88,46),Vector2(88,-46),Vector2(150,62),Vector2(-150,-62),Vector2(46,163),Vector2(-46,-163),Vector2(206,-88),Vector2(-206,88)]
-const TOWER=Vector2(-15,-80)
-# Boulder tors break up the long views and mark the junctions.
-const TORS=[Vector2(10,-88),Vector2(-30,-44),Vector2(30,42),Vector2(-72,14),Vector2(72,-14),Vector2(26,-22),Vector2(-28,20),Vector2(24,96),Vector2(140,-30),Vector2(-140,30),Vector2(-90,140),Vector2(90,-140),Vector2(186,60),Vector2(-186,-60)]
-# Drystone walls: middle, heading, length.
-const WALLS=[[Vector2(-46,10),.1,11.],[Vector2(46,-11),.1,11.],[Vector2(-10,-24),1.4,9.],[Vector2(24,22),1.4,9.],[Vector2(-40,-70),.9,10.],[Vector2(40,72),.9,10.],[Vector2(-86,-8),1.75,9.],[Vector2(86,8),1.75,9.],[Vector2(-30,58),.2,10.],[Vector2(40,-54),.2,10.]]
-# Raised ground: middle, reach along x and z, height. The north ridge looks over
-# the center, and matched knolls hide each base from the opening shot.
-const RISES=[[Vector2(0,-84),Vector2(62,21),8.6],[Vector2(-8,-92),Vector2(17,13),4.4],[Vector2(-79,1),Vector2(11,17),4.9],[Vector2(79,-1),Vector2(11,17),4.9],[Vector2(56,-42),Vector2(17,14),3.6],[Vector2(-56,42),Vector2(17,14),3.6],[Vector2(42,96),Vector2(24,17),6.4],[Vector2(-50,100),Vector2(22,16),5.6],[Vector2(150,-70),Vector2(38,30),10.],[Vector2(-150,70),Vector2(38,30),10.],[Vector2(110,140),Vector2(40,34),12.],[Vector2(-110,-140),Vector2(40,34),12.]]
-const REACH=[-66.,5.,68.]
-const FALLS=[2.79,-.35,-1.36,.66]
-var pools:Array=[Vector4(pond.x,pond.y,7.7,pond_y)]
+var pools:Array=[]
 var pads:Array=[]
 var falls:Array=[]
-var outer:=false
 var job:=-1
 var rim
 const TILE=16
@@ -81,12 +67,12 @@ var GRID:=2*HALF+1
 
 # Metres outside the edge of the field, negative inside.
 func beyond(x:float,z:float)->float:
-	return plan.beyond(Vector2(x,z)) if plan else Vector2(x,z).length()-radius
-func outward(a:float)->Vector2:return plan.outward(a) if plan else Vector2.from_angle(a)
+	return plan.beyond(Vector2(x,z))
+func outward(a:float)->Vector2:return plan.outward(a)
 # A place on the edge, moved outward by `out`.
 func edge(a:float,out:float)->Vector2:
-	return plan.rim(a)+plan.outward(a)*out if plan else Vector2.from_angle(a)*(radius+out)
-func inward(pt:Vector2)->Vector2:return pt*.6 if plan else pt.limit_length(radius*.6)
+	return plan.rim(a)+plan.outward(a)*out
+func inward(pt:Vector2)->Vector2:return pt*.6
 func chart_at(x:float,z:float)->Color:
 	var a:=clampf(x/spacing+HALF,0.,GRID-1.001)
 	var b:=clampf(z/spacing+HALF,0.,GRID-1.001)
@@ -114,12 +100,7 @@ func open_ground(x:float,z:float)->float:
 	var d:=Vector2(x,z).length()
 	var h:=1.75*sin(x*.026+k*.16+z*.014)+1.15*cos(z*.043-.53)+1.15*sin(z*.030-x*.041+k*.23)+.34*cos(x*.115+z*.071)+.13*sin(x*.248-z*.18)
 	h*=.86+.16*map
-	if plan:h=plan.levelled(Vector2(x,z),plan.ground(Vector2(x,z)))
-	else:
-		for r in RISES:
-			var q:Vector2=(Vector2(x,z)-r[0])/r[1]
-			var e:=q.length_squared()
-			if e<7.:h+=r[2]*exp(-e)
+	h=plan.levelled(Vector2(x,z),plan.ground(Vector2(x,z)))
 	var out:=beyond(x,z)
 	if out>-.14*radius:
 		var a:=atan2(z,x)
@@ -138,18 +119,12 @@ func scarp(a:float)->float:
 	var k:=float(map)*2.1
 	return 14.8+3.1*sin(3.*a+k)+2.3*sin(7.*a-k)+1.5*sin(17.*a+k)
 
-func stream_x(z:float)->float:
-	return pond.x+3.6*sin((z-pond.y)*.094)
-
 # Distance to the nearest bank and that water's level.
 func shore(x:float,z:float)->Vector2:
 	var best:=Vector2(INF,pond_y)
 	for p in pools:
 		var bank:float=Vector2(x-p.x,z-p.y).length()-p.z
 		if bank<best.x:best=Vector2(bank,p.w)
-	if z>pond.y and !plan:
-		var bank:=absf(x-stream_x(z))-1.2
-		if bank<best.x:best=Vector2(bank,pond_y)
 	return best
 func water_distance(x:float,z:float)->float:return shore(x,z).x
 func fall_distance(x:float,z:float)->float:
@@ -160,9 +135,7 @@ func fall_distance(x:float,z:float)->float:
 # The strip just past the field edge where a fall comes down.
 func fall_foot(pt:Vector2)->bool:
 	for f in falls:
-		if plan:
-			if pt.distance_to(plan.rim(f.z))<3.6:return true
-		elif absf(angle_difference(pt.angle(),f.z))*radius<2.7:return true
+		if pt.distance_to(plan.rim(f.z))<3.6:return true
 	return false
 
 func floor_at(x:float,z:float)->float:
@@ -179,27 +152,13 @@ func floor_at(x:float,z:float)->float:
 	return height_data[k+GRID+1]*(u+v-1)+height_data[k+1]*(1-v)+height_data[k+GRID]*(1-u)
 
 func trail(x:float,z:float)->float:
-	if plan:return chart_at(x,z).r if !chart.is_empty() else plan.trail(Vector2(x,z))
-	var best:=absf(x-6*sin(z*.053)-.2*z-4)
-	best=minf(best,absf(absf(x-.1*z-5.*sin(z*.06))-54.))
-	for i in 3:best=minf(best,absf(z-lane(i,x))/sqrt(1.+pow(.077+x*REACH[i]*.0001436*float(absf(x)<118.),2)))
-	if outer:
-		var a:=atan2(z,x)
-		best=minf(best,absf(Vector2(x,z).length()-164.-9.*sin(3.*a)))
-	return best
-
-# Three routes part at one base and meet at the other: ridge, meadow and woods.
-func lane(i:int,x:float)->float:
-	var open:=maxf(0.,1.-x*x/13924.)
-	var sway:float=5.*cos(x*.045+1.) if i==0 else 9.*cos(x*.05) if i==1 else 6.*sin(x*.041)
-	return -.077*x+open*(REACH[i]+sway)
+	return chart_at(x,z).r if !chart.is_empty() else plan.trail(Vector2(x,z))
 
 func build(r:Dictionary,draw:bool=true)->void:
 	visual=draw;radius=Rules.radius(r);map=r.map;winter=Rules.winter(r)
 	if draw:RenderingServer.global_shader_parameter_set("snow",float(winter))
 	plan=Rules.plan(r);bases=Rules.bases(r)
-	girth=plan.girth/TAU if plan else radius
-	outer=radius>150. and !plan
+	girth=plan.girth/TAU
 	HALF=ceili((radius+92.)/36.)*24
 	GRID=2*HALF+1
 	survey()
@@ -229,7 +188,7 @@ func build(r:Dictionary,draw:bool=true)->void:
 		rows[z]=row,0.,.24)
 	for row in rows:height_data.append_array(row)
 	rows.clear()
-	if plan:await survey_chart()
+	await survey_chart()
 	step_start=Time.get_ticks_usec()
 	var hm:=HeightMapShape3D.new()
 	hm.map_width=GRID;hm.map_depth=GRID;hm.map_data=height_data
@@ -248,13 +207,8 @@ func build(r:Dictionary,draw:bool=true)->void:
 				step_start=Time.get_ticks_usec()
 	grove_points.clear()
 	if draw:bake_shade()
-	if plan:
-		preload("res://scripts/world/hamlet.gd").new().build(self)
-		if draw:lanterns()
-	else:
-		for point in CABINS:
-			if point.length()<radius-6:landmark(point)
-		lookout()
+	preload("res://scripts/world/hamlet.gd").new().build(self)
+	if draw:lanterns()
 	for body in blocks.values():base.add_child(body)
 	if draw:
 		flood()
@@ -297,17 +251,12 @@ func build(r:Dictionary,draw:bool=true)->void:
 
 # Places that between them reach every branch of the ground and plant code.
 func notable()->Array:
-	if plan:
-		var spots:=[Vector2.ZERO,edge(0.,-3.),edge(2.,-3.),edge(4.,-3.)]
-		for b in plan.boxes:spots.append_array([Vector2(b.x,b.y),Vector2(b.x+b.z+3.,b.y)])
-		for c in plan.clumps:spots.append(Vector2(c.x,c.y))
-		for q in [Vector2(960,600),Vector2(840,500),Vector2(650,208),Vector2(972,560),Vector2(560,505)]:spots.append(plan.at(q))
-		for p in pools:spots.append_array([Vector2(p.x,p.y),Vector2(p.x+p.z+2.,p.y)])
-		return spots
-	var list:=[Vector2.ZERO,TOWER,CABINS[0],Vector2(stream_x(70.),70.),Vector2(stream_x(70.)+3.,70.),Vector2(0.,radius*.93)]
-	for p in pools:list.append_array([Vector2(p.x,p.y),Vector2(p.x+p.z+2.,p.y)])
-	for f in falls:list.append(Vector2(f.x,f.y))
-	return list
+	var spots:=[Vector2.ZERO,edge(0.,-3.),edge(2.,-3.),edge(4.,-3.)]
+	for b in plan.boxes:spots.append_array([Vector2(b.x,b.y),Vector2(b.x+b.z+3.,b.y)])
+	for c in plan.clumps:spots.append(Vector2(c.x,c.y))
+	for q in [Vector2(960,600),Vector2(840,500),Vector2(650,208),Vector2(972,560),Vector2(560,505)]:spots.append(plan.at(q))
+	for p in pools:spots.append_array([Vector2(p.x,p.y),Vector2(p.x+p.z+2.,p.y)])
+	return spots
 
 # Godot 4.8 finishes preparing a script's untyped operations the first time they
 # run. When several threads do that at once it can crash, so every kind of work
@@ -346,31 +295,18 @@ func _notification(what:int)->void:
 # Fix the level of every pool and building before the ground is shaped.
 func survey()->void:
 	pads.clear();falls.clear()
-	if plan:
-		pools=[]
-		for share_round in FieldPlan.FALLS:
-			var a:float=share_round*TAU
-			var p:=edge(a,-2.4)
-			pools.append(Vector4(p.x,p.y,3.9,open_ground(p.x,p.y)-.75))
-			falls.append(Vector4(p.x,p.y,a,pools[-1].w))
-		for i in plan.boxes.size():
-			var b:=plan.boxes[i]
-			var level:=open_ground(b.x,b.y)
-			if i<FieldPlan.FARM:level=.6
-			pads.append(Vector4(b.x,b.y,level,Vector2(b.z,b.w).length()+(.4 if i<FieldPlan.FARM else 1.6)))
-		for i in [1,2]:pads.append(Vector4(bases[i].x,bases[i].y,open_ground(bases[i].x,bases[i].y),4.6))
-		return
-	pools=[Vector4(pond.x,pond.y,7.7,pond_y)]
-	for a in FALLS:
-		var p:=Vector2.from_angle(a)*(radius-2.4)
+	pools=[]
+	for share_round in FieldPlan.FALLS:
+		var a:float=share_round*TAU
+		var p:=edge(a,-2.4)
 		pools.append(Vector4(p.x,p.y,3.9,open_ground(p.x,p.y)-.75))
 		falls.append(Vector4(p.x,p.y,a,pools[-1].w))
-	var mouth:=Vector2(stream_x(radius),radius)
-	mouth=mouth.normalized()*(radius-2.)
-	pools.append(Vector4(mouth.x,mouth.y,3.6,pond_y))
-	falls.append(Vector4(mouth.x,mouth.y,mouth.angle(),pond_y))
-	for point in CABINS+[TOWER,Rules.BASES[1],Rules.BASES[2]]:
-		if point.length()<radius-6:pads.append(Vector4(point.x,point.y,open_ground(point.x,point.y),4.6))
+	for i in plan.boxes.size():
+		var b:=plan.boxes[i]
+		var level:=open_ground(b.x,b.y)
+		if i<FieldPlan.FARM:level=.6
+		pads.append(Vector4(b.x,b.y,level,Vector2(b.z,b.w).length()+(.4 if i<FieldPlan.FARM else 1.6)))
+	for i in [1,2]:pads.append(Vector4(bases[i].x,bases[i].y,open_ground(bases[i].x,bases[i].y),4.6))
 
 # Work out the drawn plan once for each grid point. Plants, sounds, the map and
 # the ground shader all read it back from here.
@@ -398,19 +334,15 @@ func terrain()->void:
 	land.shader=preload("res://shaders/land.gdshader")
 	land.set_shader_parameter("earth",sample)
 	preload("res://scripts/world/materials.gd").forest_floor(land)
-	var grass_color:Color=[Color("41582b"),Color("304626"),Color("786834"),Color("5f6b30")][map]
+	var grass_color:Color=Color("5f6b30")
 	land.set_shader_parameter("moss",grass_color)
 	var basins:=PackedVector4Array()
 	for p in pools:basins.append(p)
 	while basins.size()<6:basins.append(Vector4(9999.,9999.,1.,-99.))
 	land.set_shader_parameter("pools",basins)
-	if plan:
-		var sheet:=ImageTexture.create_from_image(Image.create_from_data(GRID,GRID,false,Image.FORMAT_RGBAF,chart.to_byte_array()))
-		land.set_shader_parameter("charted",true)
-		land.set_shader_parameter("chart",sheet)
-		land.set_shader_parameter("chart_span",GRID*spacing)
-	land.set_shader_parameter("outer",outer)
-	land.set_shader_parameter("rim",radius)
+	var sheet:=ImageTexture.create_from_image(Image.create_from_data(GRID,GRID,false,Image.FORMAT_RGBAF,chart.to_byte_array()))
+	land.set_shader_parameter("chart",sheet)
+	land.set_shader_parameter("chart_span",GRID*spacing)
 	# PlaneMesh enumerates X and Z backwards. Build vertices in heightfield order
 	# so the visible triangles match floor_at, the Jolt grid and planted objects.
 	var vs:=PackedVector3Array()
@@ -446,7 +378,7 @@ func terrain()->void:
 			var patch=F.instance(tile_parent,mesh)
 			patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-# One surface for the river, pond and plunge pools. The ground cuts the outline.
+# The plunge pools. The ground cuts the outline.
 func flood()->void:
 	water.shader=preload("res://shaders/water.gdshader")
 	var waves:=FastNoiseLite.new()
@@ -456,32 +388,12 @@ func flood()->void:
 	ripple.as_normal_map=true;ripple.bump_strength=9.;ripple.noise=waves
 	water.set_shader_parameter("ripple",ripple)
 	water.set_shader_parameter("noise",sample)
-	water.set_shader_parameter("pond",Vector2(0.,9999.) if plan else pond)
-	water.set_shader_parameter("mouth",radius)
 	var under:=ShaderMaterial.new()
 	under.shader=preload("res://shaders/underside.gdshader")
 	under.set_shader_parameter("ripple",ripple)
 	water.next_pass=under
 	for p in pools:
 		surface(disc(p.z+3.2),Vector3(p.x,p.w,p.y))
-	if plan:return
-	# The ribbon follows the bends, so the banks have no steps.
-	var ps:=PackedVector3Array()
-	var ns:=PackedVector3Array()
-	var tri:=PackedInt32Array()
-	var from:=pond.y+4.
-	var n:=ceili(radius+1.-from)
-	for i in n+1:
-		var z:=from+i
-		for side in [-3.75,3.75]:
-			ps.append(Vector3(stream_x(z)+side,pond_y,z));ns.append(Vector3.UP)
-		if i<n:tri.append_array(PackedInt32Array([i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2]))
-	var arrays:=[]
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[0]=ps;arrays[1]=ns;arrays[Mesh.ARRAY_INDEX]=tri
-	var ribbon:=ArrayMesh.new()
-	ribbon.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	surface(ribbon,Vector3.ZERO)
 
 # One flat sheet. A closed shape would show its lower side to a prone hunter.
 func disc(r:float)->Mesh:
@@ -508,10 +420,7 @@ func surface(mesh:Mesh,at:Vector3)->void:
 
 func near_hut(pt:Vector2,margin:float)->bool:
 	# Margins count from the middle of a cabin, about three metres in.
-	if plan:return (chart_at(pt.x,pt.y).g if !chart.is_empty() else plan.hut(pt))<margin-3.2
-	for pos in CABINS:
-		if pos.length()<radius-6 and pt.distance_squared_to(pos)<margin*margin:return true
-	return pt.distance_squared_to(TOWER)<margin*margin
+	return (chart_at(pt.x,pt.y).g if !chart.is_empty() else plan.hut(pt))<margin-3.2
 
 func tree_space(pt:Vector2)->bool:
 	var bucket:=Vector2i(floori(pt.x/3.0),floori(pt.y/3.0))
@@ -527,7 +436,7 @@ func populate(c:Vector2i)->void:
 	var groups:=[[],[],[],[],[],[]]
 	var random:=RandomNumberGenerator.new()
 	random.seed=192111+map*91219+(c.x+19)*313+c.y
-	for j in (420 if plan else 160):
+	for j in 420:
 		var x:float=(c.x+random.randf())*32
 		var z:float=(c.y+random.randf())*32
 		var pt:=Vector2(x,z)
@@ -535,17 +444,17 @@ func populate(c:Vector2i)->void:
 		var out:=beyond(x,z)
 		if out>34. or dist<6.6 or (out>-1.4 and out<12.6) or trail(x,z)<1.86:continue
 		if pt.distance_to(bases[1])<4.3 or pt.distance_to(bases[2])<4.3:continue
-		if near_hut(pt,6.3 if !plan else 8.4) or water_distance(x,z)<1.9 or in_stone(pt):continue
+		if near_hut(pt,8.4) or water_distance(x,z)<1.9 or in_stone(pt):continue
 		var density:=sin(.105*x+.6*map)*cos(.114*z)+.48*cos(.17*x+.09*z)
 		var grove:=smoothstep(-.65,.61,density)
 		var b:=random.randf()
-		var kind:int=3 if b<.365 else 4 if b<.400 else 5 if b<.416 else (1 if random.randf()<(.64 if map==1 else .28) else (0 if b>.68 else 2))
+		var kind:int=3 if b<.365 else 4 if b<.400 else 5 if b<.416 else (1 if random.randf()<.28 else (0 if b>.68 else 2))
 		if kind<3:
-			if out<0. and random.randf()>(.34+.66*grove if !plan else .92)*woods(pt):continue
+			if out<0. and random.randf()>.92*woods(pt):continue
 			if !tree_space(pt):continue
 		elif kind==3:
-			if random.randf()>(.48+.48*grove)*(1. if !plan else lerpf(.13,.62,smoothstep(.1,.6,woods(pt)))*(1.-.93*blossom(pt))):continue
-		elif out>1. or (plan and (random.randf()<blossom(pt) or random.randf()<.8)):continue
+			if random.randf()>(.48+.48*grove)*(lerpf(.13,.62,smoothstep(.1,.6,woods(pt)))*(1.-.93*blossom(pt))):continue
+		elif out>1. or random.randf()<blossom(pt) or random.randf()<.8:continue
 		var y:=floor_at(x,z)
 		var size:=random.randf_range(.74,1.31)
 		if kind==2:size*=.67
@@ -576,17 +485,9 @@ func populate(c:Vector2i)->void:
 		dark.lod_bias=mm.lod_bias
 		shades.append(dark)
 
-# Open ridge and meadow, close woods to the south. Average cover stays level.
-func blossom(pt:Vector2)->float:return chart_at(pt.x,pt.y).a if plan else 0.
+func blossom(pt:Vector2)->float:return chart_at(pt.x,pt.y).a
 func woods(pt:Vector2)->float:
-	if plan:return maxf(0.,plan.trees(pt)*(1.-blossom(pt))*smoothstep(7.,16.,fall_distance(pt.x,pt.y)))
-	var ridge:=exp(-pow((pt.y+80.)/17.,2)-pow(pt.x/76.,4))
-	var glade:=exp(-pt.distance_squared_to(Vector2(44,-34))/230.)+exp(-pt.distance_squared_to(Vector2(-44,34))/230.)+exp(-pt.distance_squared_to(Vector2(8,66))/170.)
-	var open:=1.-.66*ridge-.6*glade+.20*smoothstep(44.,72.,pt.y)
-	# Leave the falls in view and thin the trees below the cliffs.
-	open*=smoothstep(8.,24.,fall_distance(pt.x,pt.y))
-	open*=lerpf(1.,.42,smoothstep(radius-15.,radius-5.,pt.length())*float(pt.length()<radius))
-	return maxf(.03,open)
+	return maxf(0.,plan.trees(pt)*(1.-blossom(pt))*smoothstep(7.,16.,fall_distance(pt.x,pt.y)))
 
 # One static body for each 32 m block. A single body for the whole field exceeds
 # Jolt's compound shape limit on the widest size.
@@ -622,8 +523,8 @@ func dress_stone()->void:
 	var dice:=RandomNumberGenerator.new()
 	dice.seed=4177+map*53
 	var list:=[]
-	for at in (plan.places(FieldPlan.TORS) if plan else TORS):
-		if beyond(at.x,at.y)>-9. or (plan and (trail(at.x,at.y)<4. or near_hut(at,8.))):continue
+	for at in plan.places(FieldPlan.TORS):
+		if beyond(at.x,at.y)>-9. or trail(at.x,at.y)<4. or near_hut(at,8.):continue
 		rock_at(at,dice.randf_range(2.1,2.7),1.15,dice.randf()*TAU,list)
 		stones.append(at)
 		for i in 5:
@@ -633,7 +534,7 @@ func dress_stone()->void:
 			stones.append(pt)
 	if visual:vegetation.append(F.group(trees,plants.meshes[4],list))
 	list=[]
-	for w in (FieldPlan.WALLS.map(func(v):return [plan.at(v[0]),v[1],v[2]]) if plan else WALLS):
+	for w in FieldPlan.WALLS.map(func(v):return [plan.at(v[0]),v[1],v[2]]):
 		var ray:=Vector2.from_angle(w[1])
 		var n:=int(w[2]/.92)
 		for i in n:
@@ -655,40 +556,6 @@ func dress_stone()->void:
 			cells[key].append(Vector3(pt.x,.6,pt.y))
 			if i%2==0:cover.append(Vector3(pt.x,4,pt.y))
 	if visual:vegetation.append(F.group(trees,plants.meshes[4],list))
-
-# A fire lookout on the ridge is the landmark to steer by. The cab is out of reach.
-func lookout()->void:
-	landmarks.append(TOWER)
-	var y:=floor_at(TOWER.x,TOWER.y)
-	var origin:=Vector3(TOWER.x,y,TOWER.y)
-	var f=F.new()
-	var timber:=Color("6a563f")
-	for sx in [-1.,1.]:
-		for sz in [-1.,1.]:
-			var post:=CylinderShape3D.new()
-			post.radius=.17;post.height=12.
-			solid(post,Transform3D(Basis.IDENTITY,origin+Vector3(sx*1.9,5.6,sz*1.9)))
-			if visual:f.rod(Vector3(sx*2.1,-.6,sz*2.1),Vector3(sx*1.6,11.6,sz*1.6),.27,timber)
-	if !visual:return
-	for j in 4:
-		var lo:=.7+j*2.7
-		var hi:=lo+2.5
-		var a:=2.1-.5*lo/12.
-		var b:=2.1-.5*hi/12.
-		for k in 4:
-			var turn:=Basis(Vector3.UP,k*PI*.5)
-			f.rod(turn*Vector3(-a,lo,a),turn*Vector3(b,hi,b),.10,timber.darkened(.1))
-			f.rod(turn*Vector3(a,lo,a),turn*Vector3(-b,hi,b),.10,timber.darkened(.16))
-			f.rod(turn*Vector3(-b,hi,b),turn*Vector3(b,hi,b),.13,timber)
-	f.add("box",Vector3(0,11.7,0),Vector3(4.7,.2,4.7),timber.darkened(.2))
-	for k in 4:
-		var turn:=Basis(Vector3.UP,k*PI*.5)
-		f.add("box",turn*Vector3(0,12.3,1.5),Vector3(3.1,1.1,.12),Color("745d42"),turn)
-		f.rod(turn*Vector3(1.5,11.8,1.5),turn*Vector3(1.5,14.1,1.5),.15,timber)
-		f.rod(turn*Vector3(-2.3,12.7,2.3),turn*Vector3(2.3,12.7,2.3),.07,timber)
-		f.rod(turn*Vector3(2.3,11.7,2.3),turn*Vector3(2.3,12.7,2.3),.09,timber)
-	f.add("cone",Vector3(0,14.75,0),Vector3(5.4,1.5,5.4),Color("4a4036"))
-	F.instance(base,f.bake(F.siding()),origin).gi_mode=GeometryInstance3D.GI_MODE_STATIC
 
 # Coarse mountains and simple conifers carry the view on past the detailed ground.
 func horizon()->void:
@@ -762,11 +629,7 @@ func clear_at(pt:Vector2)->bool:
 		for dz in range(-1,2):
 			for item in cells.get(key+Vector2i(dx,dz),[]):
 				if pt.distance_squared_to(Vector2(item.x,item.z))<pow(item.y+1.18,2):return false
-	if plan:
-		if near_hut(pt,5.6):return false
-	else:
-		for l in landmarks:
-			if pt.distance_to(l)<6:return false
+	if near_hut(pt,5.6):return false
 	return water_distance(pt.x,pt.y)>3.1
 
 # Oil lamps burn at night in the hall and in every second building. They hang in
@@ -815,7 +678,6 @@ func lanterns()->void:
 
 # A random place to arrive, well inside the edge.
 func anywhere()->Vector2:
-	if !plan:return Vector2.from_angle(rng.randf()*TAU)*sqrt(rng.randf_range(.02,.69))*radius
 	for i in 40:
 		var pt:=Vector2(rng.randf_range(-.92,.92),rng.randf_range(-.56,.56))*radius
 		if pt.length()>7. and beyond(pt.x,pt.y)<-7.:return pt
@@ -843,7 +705,7 @@ func spawn_point(side:int,others:Dictionary)->Vector3:
 		d+=minf(nearest,12)*.7
 		d+=rng.randf()*8
 		# On open farmland, arrive among trees, flowers or houses.
-		if plan:d+=22.*maxf(smoothstep(.05,.5,plan.trees(pt)),maxf(blossom(pt),float(near_hut(pt,10.))))
+		d+=22.*maxf(smoothstep(.05,.5,plan.trees(pt)),maxf(blossom(pt),float(near_hut(pt,10.))))
 		# A larger field must not strand people. Prefer a short stalk to the
 		# nearest rival, without a clear view of anyone on arrival.
 		if enemy<INF:d-=clampf((enemy-95.)*.35,0.,34.)
@@ -874,24 +736,6 @@ func open_view(pt:Vector2,eye:Vector3)->bool:
 		if floor_at(p.x,p.z)>p.y:return false
 	return true
 
-func landmark(point:Vector2)->void:
-	landmarks.append(point)
-	var origin:=Vector3(point.x,floor_at(point.x,point.y),point.y)
-	var f=F.new()
-	var blocks:=[[Vector3(-3,1.3,0),Vector3(.27,3.8,5)],[Vector3(3,1.3,0),Vector3(.27,3.8,5)],[Vector3(0,1.3,-2.5),Vector3(6,3.8,.24)],[Vector3(1.9,1.3,2.5),Vector3(2.23,3.8,.22)],[Vector3(-2,1.3,2.5),Vector3(2,3.8,.23)],[Vector3(0,3.26,0),Vector3(6.7,.25,5.84)]]
-	for box in blocks:
-		var shape:=BoxShape3D.new()
-		shape.size=box[1]
-		solid(shape,Transform3D(Basis.IDENTITY,origin+box[0]))
-		if visual:f.add("box",box[0],box[1],Color("6b5439") if box[0].y<3 else Color("473a30"))
-	if visual:
-		for i in 15:
-			var z:=i*.35-2.47
-			for side in [-1,1]:f.add("box",Vector3(side*3.15,1.3,z),Vector3(.056,3.72,.325),Color("745d42").darkened(rng.randf()*.27))
-		for i in 22:f.add("box",Vector3(-3.2+i*.3,3.41,0),Vector3(.065,.11,5.86),Color("574639"))
-		f.add("box",Vector3(-1.9,3.83,-1),Vector3(.63,1.6,.61),Color("675141"))
-		F.instance(base,f.bake(F.siding()),origin).gi_mode=GeometryInstance3D.GI_MODE_STATIC
-
 # Rasterise only once. R8 contact and canopy fields do not participate in collision or spawning.
 func bake_shade()->void:
 	shade_size=2.*(radius+5.)
@@ -903,9 +747,6 @@ func bake_shade()->void:
 		var r:=1.72 if pt.y<3. else 1.36
 		stamp(contact,center,r*ATLAS/shade_size)
 		if pt.y<3.:stamp(crowns,center,(3.8 if pt.y==0. else 2.62)*ATLAS/shade_size)
-	# Cabins on the round maps have no floor. Keep the snow off the ground inside.
-	if winter and !plan:
-		for hut in landmarks_ahead():stamp(crowns,(hut/shade_size+Vector2(.5,.5))*ATLAS,5.4*ATLAS/shade_size)
 	occlusion=Image.create_from_data(ATLAS,ATLAS,false,Image.FORMAT_R8,contact)
 	canopy=Image.create_from_data(ATLAS,ATLAS,false,Image.FORMAT_R8,crowns)
 	occlusion.generate_mipmaps()
@@ -914,11 +755,10 @@ func bake_shade()->void:
 	for mat in [land,plants.grass]:
 		mat.set_shader_parameter("tree_cover",shade_map)
 		mat.set_shader_parameter("forest_span",shade_size)
-		mat.set_shader_parameter("lush",.62 if plan else 0.)
+		mat.set_shader_parameter("lush",.62)
 	land.set_shader_parameter("footprints",ImageTexture.create_from_image(occlusion))
 	land.set_shader_parameter("footprint_span",shade_size)
 
-func landmarks_ahead()->Array:return CABINS.filter(func(p):return p.length()<radius-6.)
 # How closely the crowns stand overhead, 0 to 1.
 func sheltered(x:float,z:float)->float:
 	if !canopy:return 0.
@@ -964,7 +804,7 @@ func debris(key:Vector2i)->void:
 	for j in 92:
 		var x:float=(key.x+rng_local.randf())*TILE
 		var z:float=(key.y+rng_local.randf())*TILE
-		if water_distance(x,z)<0 or near_hut(Vector2(x,z),3.7 if !plan else 3.5) or beyond(x,z)>2.:continue
+		if water_distance(x,z)<0 or near_hut(Vector2(x,z),3.5) or beyond(x,z)>2.:continue
 		var size:=rng_local.randf_range(.38,1.32)
 		var up:=Vector3(floor_at(x-.32,z)-floor_at(x+.32,z),.64,floor_at(x,z-.32)-floor_at(x,z+.32)).normalized()
 		var rot:=Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,rng_local.randf()*TAU)
@@ -997,18 +837,16 @@ func sow(key:Vector2i)->Array:
 		var x:float=(key.x+random.randf())*TILE
 		var z:float=(key.y+random.randf())*TILE
 		var pt:=Vector2(x,z)
-		var dist:=pt.length()
 		var out:=beyond(x,z)
 		if out>2.6:continue
 		var h:=floor_at(x,z)
 		var bank:=water_distance(x,z)
 		if bank<.9 and h<shore(x,z).y-.10:continue
-		if plan and near_hut(pt,3.42):continue
+		if near_hut(pt,3.42):continue
 		var path:=trail(x,z)
 		var clusters:=.5+.25*sin(.48*x+.36*z)+.25*cos(.71*z-.17*x)
 		var amount:=lerpf(.06,1.0,smoothstep(.65,2.32,path+.35*clusters))
 		if near_hut(pt,4.8):amount*=.10
-		elif dist<4.3 and !plan:amount*=.42+.58*smoothstep(1.5,4.3,dist)
 		# Shorter growth along the border keeps the line in view.
 		if out>-1.8:amount*=lerpf(1.,.34,smoothstep(-1.8,-.3,out))
 		var drowned:=out>0. and fall_foot(pt)
@@ -1017,7 +855,7 @@ func sow(key:Vector2i)->Array:
 		var pos:=Vector3(x,h,z)
 		var turn:=Basis(Vector3.UP,random.randf()*TAU)
 		# Flowers take the place of grass, at the same height.
-		var gold:=plan!=null and path>1.2 and chart_at(x,z).a>random.randf()*.96+.02
+		var gold:=path>1.2 and chart_at(x,z).a>random.randf()*.96+.02
 		if gold:
 			if j%2==0:F.pack(golds,Transform3D(turn.scaled(Vector3(1.12,length*1.04,1.12)),pos))
 			elif j%4==1:F.pack(cover_data,Transform3D(turn.scaled(Vector3(1,length*.8,1)),pos))

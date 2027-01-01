@@ -39,11 +39,11 @@ func run()->void:
 			verify(mode.owner==-1 and mode.scores[1]==0,"contested hill")
 			b.position.x=25;mode.tick(1)
 		if m==3:
-			a.position=Vector3(104,1,-8);mode.tick(.1)
+			a.position=Vector3(mode.bases[2].x,1,mode.bases[2].y);mode.tick(.1)
 			verify(mode.flags[2].by==1,"pickup")
 			mode.drop(a);a.position.x=0;mode.tick(16)
 			verify(!mode.flags[2].by and mode.flags[2].timer==0,"flag return")
-			a.position=Vector3(104,1,-8);mode.tick(.1);a.position=Vector3(-104,1,8)
+			a.position=Vector3(mode.bases[2].x,1,mode.bases[2].y);mode.tick(.1);a.position=Vector3(mode.bases[1].x,1,mode.bases[1].y)
 		if m==4:
 			var infected:int
 			for p in players.values():

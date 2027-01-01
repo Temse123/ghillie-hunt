@@ -26,26 +26,15 @@ uniform vec3 moss:source_color=vec3(.31,.395,.15);
 varying vec3 w;
 varying float slope;
 uniform vec4 pools[6];
-uniform bool outer=false;
-uniform float rim=128.;
 // Map#4: path, building, edge and flowers from its drawn plan.
-uniform bool charted=false;
 uniform sampler2D chart:filter_linear,repeat_disable;
 uniform float chart_span=440.;
 // Metres outside the edge of the field.
-float beyond_edge(vec2 p){return charted?texture(chart,p/chart_span+.5).b:length(p)-rim;}
+float beyond_edge(vec2 p){return texture(chart,p/chart_span+.5).b;}
 // Matches Valley.trail.
 float trail(vec2 p){
- if(charted){vec4 plan=texture(chart,p/chart_span+.5);return mix(min(plan.r,max(plan.g+.6,0.)),9.,smoothstep(-1.,3.,plan.b));}
- float best=min(abs(p.x-6.*sin(p.y*.053)-.2*p.y-4.),abs(abs(p.x-.1*p.y-5.*sin(p.y*.06))-54.));
- float open=max(0.,1.-p.x*p.x/13924.);
- vec3 reach=vec3(-66.,5.,68.);
- vec3 z=-.077*p.x+open*(reach+vec3(5.*cos(p.x*.045+1.),9.*cos(p.x*.05),6.*sin(p.x*.041)));
- vec3 fall=.077+p.x*reach*.0001436*step(abs(p.x),118.);
- vec3 gap=abs(p.y-z)*inversesqrt(1.+fall*fall);
- best=min(best,min(gap.x,min(gap.y,gap.z)));
- if(outer){best=min(best,abs(length(p)-164.-9.*sin(3.*atan(p.y,p.x))));}
- return mix(best,9.,smoothstep(rim-1.,rim+3.,length(p)));
+ vec4 plan=texture(chart,p/chart_span+.5);
+ return mix(min(plan.r,max(plan.g+.6,0.)),9.,smoothstep(-1.,3.,plan.b));
 }
 // Walk down through a height map until the line of sight meets it. Returns how
 // high the surface lies there, 0 to 1. Only used within a few metres of the eye.
@@ -87,7 +76,6 @@ void fragment(){
  float path=trail(p);
  float shore_distance=1e3,level=-1.8;
  for(int i=0;i<6;i++){float edge=length(p-pools[i].xy)-pools[i].z;if(edge<shore_distance){shore_distance=edge;level=pools[i].w;}}
- if(p.y>37.&&!charted){float edge=abs(p.x+6.-3.6*sin((p.y-37.)*.094))-1.2;if(edge<shore_distance){shore_distance=edge;level=-1.8;}}
  float bank=(1.-smoothstep(-.04,.8,w.y-level+.06*grain))*(1.-smoothstep(.6,3.7,shore_distance));
  float wet=clamp(.16+rain*.65+bank*.77+(patch-.5)*.42,0.,1.);
  mat2 turn=mat2(vec2(.6,.8),vec2(-.8,.6));

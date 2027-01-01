@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_back,depth_draw_never,diffuse_burley,specular_schlick_ggx;
-// River, pond and plunge pools. Everything runs in world space, so pieces that
+// The plunge pools. Everything runs in world space, so pieces that
 // overlap at one level draw the same water.
 uniform sampler2D scene:hint_screen_texture,repeat_disable,filter_linear;
 uniform sampler2D depths:hint_depth_texture,repeat_disable,filter_nearest;
@@ -10,8 +10,6 @@ uniform vec4 pools[6];
 #include "res://shaders/snow.gdshaderinc"
 // Where each fall lands: x, z, reach of the churned water.
 uniform vec3 landings[5];
-uniform vec2 pond=vec2(-6.,37.);
-uniform float mouth=126.;
 uniform float rain=0.;
 uniform int steps=14;
 varying vec3 w;
@@ -37,27 +35,12 @@ float scene_z(vec2 uv,mat4 inv){
 void fragment(){
  vec2 p=w.xz;
  float dist=length(VERTEX);
- // The river runs from the fall at its mouth down to the pond. Following the
- // channel keeps ripples straight along the bends.
- float along=p.y-pond.y;
- float bend=pond.x+3.6*sin(along*.094);
- float aside=p.x-bend;
- float river=smoothstep(4.,9.5,along)*(1.-smoothstep(3.2,4.5,abs(aside)));
- float quick=1.-.45*smoothstep(.6,2.6,abs(aside));
- vec2 lane=vec2(aside,p.y);
+ vec2 lane=p;
  float t=TIME;
  vec2 g=vec2(0.);
- if(river>0.){
-  vec2 a=slope(vec2(lane.x*.30,(lane.y+t*.95)*.13));
-  vec2 b=slope(vec2(lane.x*.62+.3,(lane.y+t*.62)*.34+.02*sin(lane.x*2.)));
-  vec2 c=slope(vec2(lane.x*1.3,(lane.y+t*.80)*.95+.4));
-  g+=river*(a*.62+b*.42+c*.22)*mix(.55,1.,quick);
- }
- if(river<1.){
-  vec2 a=slope(p*.17+t*vec2(.013,.009));
-  vec2 b=slope(p.yx*.41-t*vec2(.017,.021));
-  g+=(1.-river)*(a*.26+b*.17);
- }
+ vec2 a=slope(p*.17+t*vec2(.013,.009));
+ vec2 b=slope(p.yx*.41-t*vec2(.017,.021));
+ g+=a*.26+b*.17;
  // Water thrown outward from the foot of each fall.
  float churn=0.;
  vec2 away=vec2(0.);
@@ -155,11 +138,10 @@ void fragment(){
  float sway=texture(noise,vec2(lane.x*.085,(lane.y+t*.75)*.040)).r;
  float web=1.-smoothstep(.0,.075,abs(sway*.72+grain*.28-.5));
  float lap=.022+.02*sin(t*1.3+p.x*1.7+p.y*1.1);
- float edge=(1.-smoothstep(lap,lap+.075,deep))*smoothstep(.38,.70,grain*.5+fine*.5)*mix(.16,.42,river);
- float carried=river*smoothstep(mouth-30.,mouth-4.,p.y)*web*smoothstep(.42,.66,fine*.6+grain*.4)*.40;
+ float edge=(1.-smoothstep(lap,lap+.075,deep))*smoothstep(.38,.70,grain*.5+fine*.5)*.16;
  float lace=1.-smoothstep(.0,.085,abs(froth-.5));
  float boil=max(smoothstep(.42,1.05,churn+(froth-.5)*1.3)*(.62+.35*fine),lace*smoothstep(.05,.6,churn)*(.2+.5*fine));
- float foam=clamp(max(max(edge,carried),boil),0.,1.);
+ float foam=clamp(max(edge,boil),0.,1.);
  float body=1.-fresnel;
  ALBEDO=mix(vec3(.026,.040,.026)*(1.-clear.g)*body,vec3(.37,.41,.405)*(.62+.7*fine),foam);
  EMISSION=(bed*clear*body+mirror*hit*fresnel)*(1.-foam);

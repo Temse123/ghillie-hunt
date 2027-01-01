@@ -134,7 +134,7 @@ var half:=0.
 
 func populate(valley,visual:bool)->void:
 	land=valley;draw=visual
-	half=ceilf(land.plan.corner if land.plan else land.radius)+3.
+	half=ceilf(land.plan.corner)+3.
 	side=int(half*4.);free.resize(side*side)
 	rng.seed=7741+int(land.radius)+land.map*31
 	find_perches();find_banks();find_trunks()
@@ -207,9 +207,6 @@ func find_banks()->void:
 	var tries:Array[Vector2]=[]
 	for p in land.pools:
 		for i in 14:tries.append(Vector2(p.x,p.y)+Vector2.from_angle(i*TAU/14.)*(p.z+.75))
-	if !land.plan:
-		for z in range(int(land.pond.y)+10,int(land.radius)-6,7):
-			for s in [-1.95,1.95]:tries.append(Vector2(land.stream_x(z)+s,z))
 	for pt in tries:
 		if open(pt.x,pt.y) and land.water_distance(pt.x,pt.y)<1.5:banks.append(pt)
 

@@ -67,10 +67,10 @@ func _init(map:int)->void:
 	grass.set_shader_parameter("drifts",drift_map())
 	grass.set_shader_parameter("sward",PackedFloat32Array(SWARD))
 	grass.set_shader_parameter("petals",PackedColorArray(PETALS))
-	var c:Color=[Color(1.,1.,1.),Color(.78,.93,.82),Color(1.32,1.03,.70),Color(.98,1.01,.90)][map]
+	var c:Color=Color(.98,1.01,.90)
 	twist.seed=9041+map
-	meshes=[tree(false,false,map),tree(true,false,map),tree(false,true,map),shrub(map),stone(),log_mesh(),tuft(c),fern(c),flowers(),litter(),bracken(c,map),vine(map),distant()]
-	if map==3:meshes.append(golden())
+	meshes=[tree(false,false),tree(true,false),tree(false,true),shrub(),stone(),log_mesh(),tuft(c),fern(c),flowers(),litter(),bracken(c),vine(),distant()]
+	meshes.append(golden())
 func react(p:Vector3)->void:
 	leaf.set_shader_parameter("walker",p)
 	if becalmed or blown==Engine.get_process_frames():return
@@ -106,7 +106,7 @@ func plot(slot:int)->Rect2:
 	return Rect2(slot+.004,2.004,.992,.994)
 func radial(a:float)->Vector3:return Vector3(cos(a),0,sin(a))
 
-func tree(pine:bool,sapling:bool,map:int)->Mesh:
+func tree(pine:bool,sapling:bool)->Mesh:
 	var trunk=B.new()
 	var crown=B.new()
 	var up:=Vector3.UP
@@ -131,7 +131,7 @@ func tree(pine:bool,sapling:bool,map:int)->Mesh:
 	if pine:
 		conifer(trunk,crown,tone,lean,h)
 	else:
-		broadleaf(trunk,crown,tone,lean,h,sapling,map)
+		broadleaf(trunk,crown,tone,lean,h,sapling)
 	var mesh:=ArrayMesh.new()
 	trunk.attach(mesh,bark,.036,.018)
 	crown.attach(mesh,leaf,.05,.024)
@@ -179,7 +179,7 @@ func conifer(trunk,crown,tone:Color,lean:Vector3,h:float)->void:
 		var ray:=radial(j*2.4)
 		crown.card(top,top+up*(1.05-.12*j)+ray*(.16+.07*j),ray.cross(up)*.27,leafy(true),top-up,Color(.62,1.,1.,.7),.2,.03)
 
-func broadleaf(trunk,crown,tone:Color,lean:Vector3,h:float,sapling:bool,map:int)->void:
+func broadleaf(trunk,crown,tone:Color,lean:Vector3,h:float,sapling:bool)->void:
 	var up:=Vector3.UP
 	# A few boughs have died and stand bare between the living ones.
 	for i in 5:
@@ -223,11 +223,11 @@ func broadleaf(trunk,crown,tone:Color,lean:Vector3,h:float,sapling:bool,map:int)
 				var span:=(axis.cross(up).normalized()+up*rng.randf_range(-.75,.75)).normalized()*size*.33
 				var end:=base+axis*size
 				var open:=clampf(end.distance_to(heart)/3.3,0.,1.)
-				var hue:=rng.randf_range(.25,.75)+(.18 if map==2 else -.14 if map==1 else 0.)
+				var hue:=rng.randf_range(.25,.75)
 				crown.card(base,end,span,leafy(false),heart,Color(clampf(hue,0,1),.30+.70*open*open,0.,.9),.24,.07,2)
 
 # Trailing growth for the cliffs. Hangs from the origin.
-func vine(map:int)->Mesh:
+func vine()->Mesh:
 	var stems=B.new()
 	var leaves=B.new()
 	for i in 7:
@@ -243,7 +243,7 @@ func vine(map:int)->Mesh:
 			var size:=rng.randf_range(.38,.66)*(1.-.35*t)
 			var axis:=Vector3(rng.randf_range(-.8,.8),-rng.randf_range(.45,1.1),rng.randf_range(.1,.7)).normalized()
 			var span:=axis.cross(Vector3.BACK+Vector3.RIGHT*rng.randf_range(-.6,.6)).normalized()*size*.36
-			leaves.card(from,from+axis*size,span,leafy(false),from-Vector3.BACK,Color(rng.randf_range(.15,.6)+(.25 if map==2 else 0.),.5+.4*rng.randf(),0.,.5),.2,.08,2)
+			leaves.card(from,from+axis*size,span,leafy(false),from-Vector3.BACK,Color(rng.randf_range(.15,.6),.5+.4*rng.randf(),0.,.5),.2,.08,2)
 	var mesh:=ArrayMesh.new()
 	stems.attach(mesh,bark)
 	leaves.attach(mesh,leaf)
@@ -268,7 +268,7 @@ func distant()->Mesh:
 	data.attach(mesh,leaf)
 	return mesh
 
-func shrub(map:int)->Mesh:
+func shrub()->Mesh:
 	var stems=B.new()
 	var leaves=B.new()
 	var up:=Vector3.UP
@@ -283,8 +283,8 @@ func shrub(map:int)->Mesh:
 			var size:=rng.randf_range(.44,.72)
 			var axis:=(dir+up*rng.randf_range(-.18,.8)).normalized()
 			var span:=(axis.cross(up).normalized()+up*rng.randf_range(-.8,.8)).normalized()*size*.34
-			var hue:=rng.randf_range(.2,.7)+(.25 if map==2 else 0.)
-			leaves.card(from,from+axis*size,span,leafy(map==1 and j%3==0),up*.25,Color(hue,.34+.66*clampf(from.length()/1.2,0,1),1. if map==1 and j%3==0 else 0.,.9),.22,.08,2)
+			var hue:=rng.randf_range(.2,.7)
+			leaves.card(from,from+axis*size,span,leafy(false),up*.25,Color(hue,.34+.66*clampf(from.length()/1.2,0,1),0.,.9),.22,.08,2)
 	var mesh:=ArrayMesh.new()
 	stems.attach(mesh,bark)
 	leaves.attach(mesh,leaf)
@@ -471,7 +471,7 @@ func golden()->Mesh:
 	return mesh
 
 # Leafy herbs and seeded stems fill the gap in scale between grass and shrubs.
-func bracken(c:Color,map:int)->Mesh:
+func bracken(c:Color)->Mesh:
 	var data=B.new()
 	for j in 9:
 		var dir:=radial(j*2.4)
@@ -479,8 +479,8 @@ func bracken(c:Color,map:int)->Mesh:
 		var root:=dir*rng.randf_range(.04,.25)+Vector3.DOWN*.032
 		var high:=rng.randf_range(.36,.74)
 		var tile:=6
-		if j%4==0:tile=15 if map==3 else 3;high*=1.42
-		elif map!=0 and j%3==0:tile=4 if map==1 else 11 if map==3 else 5
+		if j%4==0:tile=15;high*=1.42
+		elif j%3==0:tile=11
 		var tone:=rng.randf_range(.76,1.12)
 		var top:=root+dir*rng.randf_range(.1,.36)+Vector3.UP*high
 		data.card(root,top,side*high*.42,herb(tile),Vector3.DOWN*.5,Color(c.r*tone*.5,c.g*tone*.5,c.b*tone*.5,.45),.18,.05,3,.64)
