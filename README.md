@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.5
+# Ghillie Hunt 1.5.1
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,17 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.5**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.exe) | The newest version. It also plays with 1.4. |
+| [**1.5.1**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.1.exe) | The newest version. It also plays with 1.4 and 1.5. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## A real crack   ·   1.5.1
+
+- **Sniper shots rebuilt again.** A hard, bright crack, a short breath, then the echo comes back almost as loud and rolls away. The Merlin is the shortest and sharpest, the Cairn the longest and deepest.
+- **Bolt, magazine and brass** lost their made-up rings and thuds. The bolt is now all recorded steel.
+- **Rounds passing close** crack like the real recordings too.
+- **Roof rain** plays only while there is a roof over your head, and changes the moment you step in or out.
 
 ## Real gunfire and real rain   ·   1.5
 

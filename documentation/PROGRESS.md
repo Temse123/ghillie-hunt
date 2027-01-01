@@ -6,6 +6,10 @@ The previous Windows game was an Electron and Three.js build. Its movement sampl
 
 Godot 4.8 stable, Forward+, Vulkan, Jolt, fixed 60 Hz physics. The game uses native GDScript, procedural meshes, scanned materials and an animated glTF deer. Windows x64 release and debug templates are kept outside the project. No matchmaking account, web runtime or bots.
 
+## The crack 1.5.1
+
+field_audio.py no longer compresses the shots, which made them sound like a wooden block. shape() holds each octave of the recordings to a curve over time: CRACK, a wall of bright noise for 85 ms, and BLOOM, the echo that returns after 0.2 s. The curves follow a clip the player liked, which was only measured. None of its audio is in the project. The report holds the crack and the tail_ clips hold the bloom of each place. The bolt is cut from tools/recordings alone. tests/rainfall.gd walks the real map at 65,000 places and compares the roof rain with the ceilings overhead.
+
 ## Shots and rain from recordings 1.5
 
 tools/field_audio.py builds the reports, distances, echoes, suppressed shots, brake and rain from CC0 recordings. The originals are on the branch sound-sources. tools/rifle_audio.py keeps the bolt, magazines, impacts and gear, which are unchanged. sound.gd plays three rain loops and crosses them over by the leaves and roofs around the listener. Together they always have one loudness (tests/rainfall.gd). tests/listen.gd writes the real mix to disk, and tests/reports.gd checks levels, direction, distance and muzzle devices. Nothing on the network changed, so R.NET_REV stays 107.

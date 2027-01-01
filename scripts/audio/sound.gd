@@ -63,6 +63,7 @@ var place_age:=9.
 # Share of the sky hidden by leaves and by a roof over your own head, for the rain.
 var leaves:=0.
 var roof:=0.
+var roof_age:=9.
 var squall:=0.
 var dip:=0.
 var hush:=AudioEffectAmplify.new()
@@ -264,7 +265,7 @@ func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false,muzzle:int=0)->voi
 	if own:
 		if quiet:
 			hold(take("hush%d"%gun,["a","b","c"]),HUSH_DB[gun],randf_range(.985,1.015))
-			hold(echo,HUSH_DB[gun]+ECHO_DB[where]-9.,ECHO_PITCH[gun]*randf_range(.97,1.03))
+			hold(echo,HUSH_DB[gun]+ECHO_DB[where]-13.,ECHO_PITCH[gun]*randf_range(.97,1.03))
 			dip=-6.
 		else:
 			hold(take("report%d"%s,["a","b","c"]),OWN_DB[s],randf_range(.988,1.012))
@@ -291,7 +292,7 @@ func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false,muzzle:int=0)->voi
 		e.panning_strength=.9;e.pitch_scale=ECHO_PITCH[gun]*randf_range(.97,1.03)
 		e.attenuation_filter_cutoff_hz=3000.;e.attenuation_filter_db=-minf(20.,d*.07)
 		# The echo falls away more slowly than the shot itself.
-		e.volume_db=vol+ECHO_DB[where]-(10. if quiet else 5.)+minf(4.,d*.02);e.max_db=3.
+		e.volume_db=vol+ECHO_DB[where]-(13. if quiet else 8.)+minf(4.,d*.02);e.max_db=3.
 		e.play()
 	if own or d<14.:cycle_bolt(pos,gun,s,own)
 
@@ -458,7 +459,11 @@ func update(dt:float,pos:Vector3,daylight:float,weather:int,p,field)->void:
 	place_age+=dt
 	if place_age>.5:
 		place_age=0.;place=surroundings(pos)
-		leaves=crowns(pos);roof=1. if covered(pos) else 0.
+		leaves=crowns(pos)
+	# Under a roof or not is heard at the very step that crosses the eaves.
+	roof_age+=dt
+	if weather==2 and roof_age>.1:
+		roof_age=0.;roof=1. if covered(pos) else 0.
 	# No crickets in the snow, few birds, and more wind.
 	var cold:bool=field!=null and field.winter
 	var water_dist:float=field.water_distance(pos.x,pos.z) if field else 99.0
@@ -468,7 +473,7 @@ func update(dt:float,pos:Vector3,daylight:float,weather:int,p,field)->void:
 	for id in falling:levels[id]=falling[id] if weather==2 and !cold else 0.
 	for id in loops:
 		# Rains cross over by amplitude, or the weather would dip at every edge of a wood.
-		if falling.has(id):loops[id].volume_db=linear_to_db(maxf(.0005,lerpf(db_to_linear(loops[id].volume_db),levels[id],minf(1.,dt*2.2))))
+		if falling.has(id):loops[id].volume_db=linear_to_db(maxf(.0005,lerpf(db_to_linear(loops[id].volume_db),levels[id],minf(1.,dt*6.))))
 		else:loops[id].volume_db=lerpf(loops[id].volume_db,linear_to_db(maxf(.0001,levels[id])),minf(1,dt*2))
 	reverb.wet={"woods":.05,"open":.02,"built":.10,"snow":.01}[place]
 

@@ -76,31 +76,60 @@ def thump(d, top, low, decay):
     """The push in the chest that no microphone on a range takes home."""
     t = secs(d); f = low + (top - low) * np.exp(-t / .028)
     return np.sin(2 * np.pi * np.cumsum(f) / R + .4) * np.minimum(1, t / .0015) * np.exp(-t / decay)
-# near and air: recordings and level; pitch; thump; how far the decay is lifted; length; brightness above 3 kHz; loudness.
+# What a good game rifle does, as levels in dB per octave over time: a wall of bright noise for
+# 85 ms, a breath, and then the land comes back nearly as loud and rolls away. The recordings
+# supply every bit of the sound. These curves only say how much of each octave is heard when.
+# They were drawn after measuring a clip the player liked. None of its audio is in here.
+OCT = ((30, 80), (80, 160), (160, 320), (320, 640), (640, 1250), (1250, 2500), (2500, 5000), (5000, 9000), (9000, 16000))
+CRACK = ((0, .004, .03, .078, .100, .130, .200, .400),
+         ((-26, -25, -28, -26, -21, -18, -19, -18, -22), (-26, -24, -28, -27, -22, -20, -21, -20, -23), (-29, -25, -28, -28, -24, -23, -20, -21, -27), (-29, -29, -31, -28, -27, -26, -21, -21, -29),
+          (-46, -41, -39, -34, -28, -29, -27, -29, -36), (-56, -46, -45, -38, -35, -32, -32, -37, -43), (-62, -56, -52, -46, -43, -41, -42, -47, -54), (-80, -75, -70, -64, -60, -60, -64, -70, -80)))
+BLOOM = ((.09, .16, .20, .25, .40, .50, .65, .80, 1., 1.2, 1.4, 1.6, 1.8, 2.2),
+         ((-70, -62, -60, -55, -50, -48, -50, -58, -66), (-55, -49, -45, -40, -34, -33, -31, -35, -42), (-50, -46, -39, -36, -28, -25, -26, -32, -39), (-45, -40, -34, -33, -23, -21, -22, -29, -40), (-42, -36, -34, -28, -23, -21, -24, -33, -45),
+          (-43, -36, -35, -30, -22, -23, -25, -36, -51), (-49, -39, -35, -32, -24, -24, -29, -42, -57), (-50, -43, -37, -36, -27, -27, -34, -49, -61), (-56, -49, -42, -40, -33, -34, -41, -57, -66), (-62, -54, -44, -45, -39, -39, -49, -64, -70),
+          (-68, -60, -50, -50, -43, -45, -55, -70, -76), (-73, -64, -57, -55, -49, -51, -61, -76, -82), (-76, -72, -64, -63, -57, -62, -68, -84, -88), (-90, -88, -84, -82, -78, -82, -88, -98, -99)))
+def shape(y, curve, scale=1., tone=(0,) * 9, hold=.008, sway=1.5, shift=0.):
+    """Holds each octave of a recording to a curve. Its grain, its slaps and its stereo image stay."""
+    n = len(y); t = secs(n / R + .01)[:n]; at, levels = np.array(curve[0]) * scale + shift, np.array(curve[1], float); out = np.zeros_like(y)
+    for b, (lo, hi) in enumerate(OCT):
+        x = sosfiltfilt(butter(2, [lo, hi], "band", fs=R, output="sos"), y, axis=0); w = int(max(hold, 2.5 / lo) * R) | 1
+        e = np.sqrt(fftconvolve((x ** 2).mean(1), np.hanning(w) / np.hanning(w).sum(), "same").clip(1e-14))
+        out += x / e[:, None] * db(np.interp(t, at, levels[:, b] + rng.normal(size=len(at)) * sway) + tone[b])[:, None]
+    return out
+def knee(y, k=.8):
+    a = np.abs(y); return np.where(a > k, np.sign(y) * (k + (1 - k) * np.tanh((a - k) / (1 - k))), y) * .97
+# crack: how long the wall stands, against 85 ms. land: how long the shot's own share of the roll lasts. tone: dB per octave band.
 GUNS = [
-    dict(near="tikka", also="mosin", air="tikka", pitch=1.04, thump=(150, 52, .16, .62), lift=.34, decay=.42, d=1.7, air_g=.62, top=1., body=.33),
-    dict(near="savage", also="mosin", air="mosin", pitch=.96, thump=(185, 66, .10, .50), lift=.26, decay=.26, d=1.35, air_g=.44, top=3., body=.34),
-    dict(near="1917", also="arisaka", air="arisaka", pitch=1.16, thump=(120, 41, .26, .95), lift=.42, decay=.62, d=2.2, air_g=.80, top=-.5, body=.39),
-    dict(near="mosin", also="savage", air="savage", pitch=.98, thump=(200, 78, .07, .35), lift=.15, decay=.13, d=.9, air_g=.25, top=2., body=.27)]
+    dict(near="tikka", also="mosin", air="tikka", pitch=1.0, crack=1., land=1., tone=(0, 0, 0, 0, 0, 0, 0, 0, 0), thump=(150, 62, .050, .10), body=.30),
+    dict(near="savage", also="mosin", air="mosin", pitch=.93, crack=.72, land=.72, tone=(-5, -3, -2, 0, 1, 1, 2, 3, 3), thump=(190, 78, .032, .06), body=.30),
+    dict(near="1917", also="arisaka", air="arisaka", pitch=1.09, crack=1.28, land=1.3, tone=(5, 5, 4, 2, 0, 0, -1, -1, -2), thump=(125, 48, .085, .22), body=.34),
+    dict(near="mosin", also="savage", air="savage", pitch=.95, crack=.62, land=.45, tone=(-4, -2, 0, 1, 1, 1, 1, 1, 1), thump=(200, 85, .025, .05), body=.26)]
+def wall(g, v, n, k):
+    """Several real shots on top of each other, a few thousandths apart: one dense tearing crack."""
+    y = np.zeros((n, 2)); order = (g["near"], "mosin", g["also"], g["air"], "mosin", g["near"])
+    for q, (name, at) in enumerate(zip(order, (0., .0021, .013, .024, .041, .060))):
+        x = fit(pitched(cut(AIR if q in (1, 3, 4) else NEAR, name, v + q, n / R), k * wob(.03)), n); m = int(at * (1 + .2 * (rng.random() - .5)) * R)
+        y[m:] += (x if q % 2 == 0 else x[:, ::-1])[:n - m] * (1., .8, .6, .7, .7, .5)[q]
+    return y
+def land(g, v, n, k, curve=BLOOM, **more):
+    """The country answering: what the far microphones heard after the shot itself had passed."""
+    y = np.zeros((n, 2))
+    for q, name in enumerate((g["air"], ("arisaka", "1917", "tikka")[v])):
+        x = cut(AIR, name, v + q, n / R + .3); x = fit(pitched(x, k * wob(.03)), n); y += x if q == 0 else .7 * x[:, ::-1]
+    return shape(y, curve, hold=.030, **more)
 def shot(i, v, d=None):
-    g = GUNS[i]; d = d or g["d"]; n = int(d * R); t = secs(d); k = g["pitch"] * wob(.015)
-    near = fit(pitched(cut(NEAR, g["near"], v, d), k), n); also = fit(pitched(cut(NEAR, g["also"], v + 1, d), k * wob(.03)), n)
-    air = fit(pitched(cut(AIR, g["air"], v + (v > 1), d + .2), k * wob(.02)), n)
-    # A second rifle fills the body but leaves the front to the first.
-    y = near + .45 * hp(also, 140) * np.minimum(1, t / .004)[:, None] + g["air_g"] * air * np.minimum(1, t / .002)[:, None]
-    y = squeeze(y / np.abs(y).max(), g["lift"]) * np.exp(-np.maximum(0, t - .08) / g["decay"])[:, None]
-    a, b, c, level = g["thump"]
-    y = np.tanh(tilt(y / loud(y), 3000, g["top"]) * g.get("drive", .62)) + (thump(d, a * wob(.04), b * wob(.03), c) * level * .5)[:, None]
-    y = np.tanh(y * 1.25)
-    # The first edge stays on top of the pressed body, so it still cracks.
-    edge = hp(near, 1800) * np.exp(-t / .006)[:, None]; y += edge / np.abs(edge).max() * .55
-    return match(y, g["body"])
+    """The crack, with only a hint of the land. The echo of the place is a clip of its own."""
+    g = GUNS[i]; d = d or 1.9 * g["land"]; n = int(d * R); k = g["pitch"] * wob(.015)
+    y = shape(wall(g, v, n, k), CRACK, g["crack"], g["tone"]) + .28 * land(g, v, n, k, scale=g["land"], tone=g["tone"])
+    near = fit(pitched(cut(NEAR, g["near"], v, d), k), n); y += hp(near, 300) * np.exp(-secs(d) / .003)[:, None] * .30   # the very first edge
+    a, b, c, w = g["thump"]; y += (thump(d, a * wob(.04), b * wob(.03), c) * w)[:, None]
+    return knee(y / loud(y) * g["body"])
 def hushed(i, v):
     """A suppressor: the gas comes out as a dull, short cough, with the round's own crack far ahead of it."""
     g = GUNS[i]; d = .95; t = secs(d); y = fit(pitched(cut(NEAR, g["near"], v, d), g["pitch"] * 1.12 * wob(.02)), len(t)) + .5 * fit(pitched(cut(AIR, g["air"], v, d), g["pitch"]), len(t))
     crack = hp(cut(NEAR, "mosin", v, d), 2600) * np.exp(-t / .004)[:, None]
     y = lp(squeeze(y, .30), 1150, 2) * np.minimum(1, t / .0022)[:, None] * np.exp(-np.maximum(0, t - .03) / .085)[:, None]; y /= np.abs(y).max()
-    gas = bp(rng.normal(size=(len(t), 2)), 700, 3800, 1) * (np.minimum(1, t / .004) * np.exp(-t / .045))[:, None]
+    gas = bp(rng.normal(size=(len(t), 2)), 700, 5200, 1) * (np.minimum(1, t / .004) * np.exp(-t / .045))[:, None]
     a, b, c, level = g["thump"]
     y = np.tanh(y * 1.5 + gas * .10 + (thump(d, a * .8, b, c * .5) * level * .55)[:, None]) + crack / np.abs(crack).max() * .17
     return match(y, [.19, .18, .22, 0][i])
@@ -120,7 +149,7 @@ def travel(i, v, metres):
     d = {65: 1.7, 140: 2.2, 270: 2.8}[metres]; g = GUNS[i]; n = int(d * R); t = secs(d); far = metres / 270
     y = fit(shot(i, v).mean(1), n)
     roll = fit(pitched(cut(AIR, g["air"], v + 1, d + .2), g["pitch"] * 1.05 * wob(.03)).mean(1), n)
-    roll = squeeze(roll, .30 + .22 * far); roll *= np.minimum(1, t / (.004 + .05 * far)) * np.exp(-t / (.45 + .55 * far) / (1.2 if i == 2 else .8 if i == 1 else 1.))
+    roll = squeeze(roll, .10 + .18 * far); roll *= np.minimum(1, t / (.004 + .05 * far)) * np.exp(-t / (.45 + .55 * far) / (1.2 if i == 2 else .8 if i == 1 else 1.))
     y = y / loud(y) + roll / loud(roll) * (.35 + .75 * far)
     size = 2 ** int(np.ceil(np.log2(2 * n))); f = np.fft.rfftfreq(size, 1 / R); k = f / 1000
     loss = metres / 100 * (.35 * k + .55 * k ** 1.55 + 1.9 * np.sqrt(np.maximum(k, .02)))
@@ -136,26 +165,31 @@ for i in range(3):
         for v in range(3): make(f"rifles/{name}{i}{'abc'[v]}", lambda: travel(i, v, metres), .5)
 
 # --- What the land answers ------------------------------------------------
-# Recorded echoes: which shot, where the echo begins, how slowly it may fade, tone.
-TAILS = {"woods": (("tikka", "arisaka", "1917"), 2.9, .75, 70, 5200, -2.), "open": (("1917", "arisaka", "tikka"), 3.9, 1.25, 50, 3400, -4.),
-         "built": (("savage", "mosin", "savage"), 2.0, .38, 110, 9000, 2.), "snow": (("mosin", "tikka", "mosin"), 1.8, .34, 45, 1500, -7.)}
+# Each place: recordings, seconds, how the roll is stretched and delayed, its tone per octave and its level.
+TAILS = {"woods": (1, 2.6, 1., 0., (0,) * 9, 0.), "open": (2, 3.9, 1.55, .03, (5, 4, 3, 2, 1, 0, -2, -4, -6), -1.),
+         "built": (0, 1.7, .55, -.03, (-6, -4, -2, 0, 1, 2, 3, 4, 4), -4.), "snow": (0, 1.9, .62, 0., (6, 6, 5, 3, 0, -4, -9, -14, -18), -2.)}
 def tail(place, v):
-    guns, d, fade, low, high, top = TAILS[place]; t = secs(d); n = len(t)
-    y = cut(AIR, guns[v], v, d + .4, low)[int(.085 * R):]; y = fit(y, n)
-    # The roll is lifted until the range's own wind would show, then it is let go.
-    y = squeeze(y, .38, .14) * np.exp(-t / fade)[:, None]; y = tilt(lp(y, high, 1), 1800, top); y += lp(y, 260, 1) * {"woods": 2.2, "open": 3.2, "built": 1.2, "snow": 3.}[place]; y /= np.sqrt((y[:R // 2] ** 2).mean(0))
-    if place == "open":      # A far slope answers, and a second one behind it.
-        for at, k in ((.62, .42), (1.25, .26)):
-            m = int(at * wob(.06) * R); y[m:] += lp(y[:-m][:, ::-1], 1100 - 300 * at, 1) * k
+    gun, d, scale, shift, tone, g = TAILS[place]; n = int(d * R); t = secs(d)
+    y = land(GUNS[gun], v, n, wob(.03), scale=scale, shift=shift, tone=tone) * db(g)
+    if place == "open":      # A far slope answers once more.
+        m = int(1.05 * wob(.06) * R); y[m:] += lp(y[:-m][:, ::-1], 1300, 1) * .30
     if place == "built":     # Walls hand it back and forth.
         for q in range(6):
             m = int((.019 + .0235 * q * wob(.1)) * R); y[m:] += lp(y[:-m], 6000 - 700 * q, 1) * .34 * .74 ** q * (1, -1)[q % 2]
-    # The ground's own low roll, which small microphones miss, follows the recorded fall.
-    e = np.sqrt(lp((y ** 2).mean(1), 12, 1).clip(0)); roll = bp(rng.normal(size=(n, 2)), 42, 135, 2); roll /= np.sqrt((roll ** 2).mean())
-    y += roll * e[:, None] * {"woods": .55, "open": .85, "built": .30, "snow": .75}[place]
-    return match(y * np.minimum(1, t / {"woods": .018, "open": .05, "built": .004, "snow": .02}[place])[:, None], .165)
+    return knee(y * np.minimum(1, t / .02)[:, None] * 1.25)
 for place in TAILS:
     for v in range(3): make(f"rifles/tail_{place}{v}", lambda: tail(place, v), .6)
+
+# --- A round going past ---------------------------------------------------
+def snap(close, v):
+    """The same kind of front, heard from under the bullet's path, with the trees answering."""
+    d = .6; t = secs(d); y = rip(cut(NEAR, ("mosin", "savage", "mosin")[v], v, d), .010, 1100)
+    y = y + rip(cut(AIR, "mosin", v, d), .050 if close else .085, 900) * (.35 if close else .55)
+    if close:                # The air closes behind it.
+        y += lp(bp(rng.normal(size=(len(t), 2)), 1200, 7000, 1), 6000) * (np.minimum(1, t / .006) * np.exp(-t / .055))[:, None] * .05
+    else: y = lp(y, 7500, 1)
+    y = y.mean(1); return y / np.abs(y).max() * (.95 if close else .88)
+for v in range(3): make(f"rifles/snap{v}", lambda: snap(True, v)); make(f"rifles/crack{v}", lambda: snap(False, v))
 
 # --- Rain -----------------------------------------------------------------
 # Three places to stand in it. All have one loudness, so none hides a step better.

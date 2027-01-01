@@ -1,4 +1,4 @@
-"""Build the bolt, magazine, impact, gear and marksman sounds. Shots, echoes and rain come from field_audio.py.
+"""Build the bolt, magazine, impact, gear and marksman sounds. Shots, echoes, passing rounds and rain come from field_audio.py.
 
 Layers the recordings in tools/recordings with synthesis. Usage:
     python tools/rifle_audio.py assets/audio
@@ -108,10 +108,6 @@ def slide(d, lo, hi, grit=70):
     y = bp(noise(d), lo, hi) * (.55 + .45 * np.sin(2 * np.pi * grit * np.cumsum(speed) / R * 1.6)) + bp(noise(d), lo * 1.4, hi) * chatter * 2.2
     return unit(y * speed ** 1.2)
 
-def shockwave(ms):
-    """A bullet above the speed of sound: up, down and up again in a fraction of a millisecond."""
-    n = max(4, int(ms / 1000 * R)); return np.concatenate([np.linspace(1, -1, n), np.linspace(-.35, 0, n // 2)])
-
 # --- Bolt and magazine ----------------------------------------------------
 # Contacts found in the recordings, in seconds: unlock, rear stop, home, lock.
 BOLT = [((.030, .10), (.205, .262), (.535, .574), (.575, .69)), ((.098, .16), (.330, .385), (.404, .46), (.545, .69)),
@@ -120,24 +116,27 @@ STEEL = [1750, 2350, 1380, 2500, 1500]
 CYCLE = [1.05, .84, 1.38, .84, 1.05]
 RELOAD = [2.18, 2.46, 2.67, 2.2, 2.2]
 WEIGHT = [1., .82, 1.28, .85, .8]
+# The bolt drawn back and pushed home in the same recordings.
+DRAG = [((.262, .375), (.455, .530)), ((.225, .325), (.235, .320)), ((.292, .410), (.385, .440))]
+def drag(name, cut, d):
+    """A recorded slide, fitted to the time the hand takes."""
+    a, b = cut; x = hp(take(name)[int(a * R):int(b * R)], 400); q = int(np.clip(d / (b - a), .75, 1.35) * 100); x = resample_poly(x, q, 100); n = int(d * R)
+    while len(x) < n:      # Too short: lay a reversed copy over its end.
+        k = min(len(x) // 3, 960); r = np.sin(np.linspace(0, np.pi / 2, k)); z = x[::-1].copy(); z[:k] *= r; x[-k:] *= r[::-1]; x = np.concatenate([x[:-k], x[-k:] + z[:k], z[k:]])
+    x = unit(x[:n]); return x * np.sin(np.pi * np.clip(np.arange(n) / n, 0, 1)) ** .5
 def work_bolt(y, i, at, span, first=0.):
-    """The stroke in RifleView: `at(phase)` gives the time of a phase, `span` its scale."""
-    r = i if i < 3 else (1 if i == 3 else 2); s = STEEL[i]; w = WEIGHT[i]; dull = 3800 if i == 4 else 16000
-    z = np.zeros(len(y)); part = [grain(f"bolt{r}", a, b) for a, b in BOLT[r]]
+    """The stroke in RifleView: `at(phase)` gives the time of a phase, `span` its scale.
+    Real steel only. Made-up rings and thuds turned it into a wooden toy."""
+    r = i if i < 3 else (1 if i == 3 else 2); dull = 3800 if i == 4 else 16000; rec = f"bolt{r}"
+    z = np.zeros(len(y)); part = [unit(hp(grain(rec, a, b), 240)) for a, b in BOLT[r]]
     if first <= 0.:
-        put(z, at(.0), rustle(.10, 500, 2600), .04)                              # glove closes on the knob
-        put(z, at(.03), slide(max(.03, at(.13) - at(.03)), 1200, 4200, 40), .10)  # handle lifts
-        land(z, at(.135), part[0], .46 * wob(.12)); land(z, at(.137), tick(s * .92, .07, .8, .35), .24)
-        put(z, at(.165), slide(at(.440) - at(.165), 900, 6200, 85), .27 * wob(.1))  # pull
-        land(z, at(.235), tick(s * 1.6, .04, 1., .05), .10)                       # case breaks free
-        land(z, at(.395), ring([3900, 5250, 7100], [.030, .022, .012], [1, .6, .4], .12), .05)  # and rings off the ejector
-        land(z, at(.446), part[1], .72 * wob(.1)); land(z, at(.448), tick(s * .74, .10, .9, .9), .36)
-    put(z, at(.552), slide(at(.795) - at(.552), 1000, 5600, 95), .25 * wob(.1))   # push
-    land(z, at(.625), tick(s * 1.25, .05, .8, .3), .15 * wob(.2))                 # round leaves the magazine
-    land(z, at(.800), part[2], .62 * wob(.1)); land(z, at(.802), tick(s * .86, .08, .9, .6), .28)
-    put(z, at(.815), slide(max(.03, at(.925) - at(.815)), 1300, 4600, 50), .12)
-    land(z, at(.932), part[3], .85 * wob(.08)); land(z, at(.935), tick(s * .55, .14, .7, 1.2), .46 * w); put(z, at(.93), thud(.2, 118 / w, .028), .34 * w)
-    put(z, at(.97), rustle(.16, 400, 2400), .03)
+        put(z, at(.0), rustle(.10, 500, 2600), .03)                              # glove closes on the knob
+        land(z, at(.135), part[0], .50 * wob(.12))                               # handle up
+        put(z, at(.165), drag(rec, DRAG[r][0], at(.440) - at(.165)), .22 * wob(.1))   # pull
+        land(z, at(.446), part[1], .78 * wob(.1))                                # rear stop
+    put(z, at(.552), drag(rec, DRAG[r][1], at(.795) - at(.552)), .20 * wob(.1))   # push
+    land(z, at(.800), part[2], .68 * wob(.1)); land(z, at(.932), part[3], .85 * wob(.08))   # home, and locked
+    put(z, at(.97), rustle(.16, 400, 2400), .02)
     y += lp(z, dull) if dull < 16000 else z
 def bolt(i):
     P = .62 * CYCLE[i]; y = np.zeros(int((P + .22) * R)); work_bolt(y, i, lambda q: q * P, P); return np.tanh(y * 1.35)
@@ -146,15 +145,15 @@ def reload(i, opened):
     cuts = [((.060, .12), (1.96, 2.10)), ((.070, .115), (1.92, 2.06)), ((.105, .165), (1.90, 2.00)), ((.295, .365), (1.80, 1.93)), ((.085, .16), (1.835, 1.95))][i]
     poly = i in (1, 3)
     put(y, .015 * T, rustle(.105 * T, 350, 2600), .07)                            # hand leaves the stock
-    land(y, .163 * T, grain(f"reload{i}", *cuts[0]), .50); land(y, .165 * T, tick(s * 1.1, .06, .9, .5), .30)   # catch
+    land(y, .163 * T, grain(f"reload{i}", *cuts[0]), .50); land(y, .165 * T, tick(s * 1.1, .06, .9, .5), 0.084)   # catch
     put(y, .170 * T, slide(.085 * T, 500 if poly else 900, 3200 if poly else 5200, 45), .24)   # drops out of the well
-    land(y, .250 * T, thud(.09, 210 if poly else 160, .02) + .4 * unit(rustle(.09, 600, 3500)), .09)
+    land(y, .250 * T, unit(rustle(.09, 600, 3500)), .09)
     put(y, .29 * T, rustle(.13 * T, 300, 3000, 10), .15)                          # into the pouch and out again
-    land(y, .385 * T, crunch(.08, 9, 900, 4500, .02), .16); land(y, .425 * T, tick(s * 1.9, .05, .7, .5), .10)   # rounds shift in the magazine
+    land(y, .385 * T, crunch(.08, 9, 900, 4500, .02), .16); land(y, .425 * T, tick(s * 1.9, .05, .7, .5), 0.028)   # rounds shift in the magazine
     put(y, .44 * T, rustle(.12 * T, 350, 2400), .07)
-    land(y, .583 * T, tick(s * .95, .05, .5, .9), .19)                            # finds the well
+    land(y, .583 * T, tick(s * .95, .05, .5, .9), 0.053)                            # finds the well
     put(y, .588 * T, slide(.070 * T, 600 if poly else 900, 3600 if poly else 5400, 55), .27)
-    land(y, .661 * T, grain(f"reload{i}", *cuts[1]), .80); land(y, .662 * T, tick(s * .72, .12, .9, 1.1), .50 * w); put(y, .660 * T, thud(.22, 125 / w, .030), .52 * w)
+    land(y, .661 * T, grain(f"reload{i}", *cuts[1]), .80); land(y, .662 * T, tick(s * .72, .12, .9, 1.1), 0.140 * w)
     put(y, .69 * T, rustle(.09 * T, 400, 2600), .06)
     if opened:
         def at(q):
@@ -166,25 +165,12 @@ for i in range(5):
     for v in range(2): make(f"rifles/bolt{i}{'ab'[v]}", .82, lambda: bolt(i))
     make(f"rifles/reload{i}", .80, lambda: reload(i, False)); make(f"rifles/reopen{i}", .80, lambda: reload(i, True))
 
-# --- A round going past ---------------------------------------------------
+# --- Trees answering -----------------------------------------------------
 def scatter(y, d, n, k, bright):
     ir = np.zeros(int(d * R)); ir[0] = 1.
     for _ in range(n):
         at = rng.random() ** 1.4 * d; ir[min(len(ir) - 1, int(at * R))] += rng.normal() * np.exp(-at / (d * .26)) * k
     ir[1:] = lp(ir, bright)[1:]; return fftconvolve(y, ir)[:len(y)]
-def snap(close):
-    d = .55; t = secs(d); y = np.zeros(len(t))
-    put(y, 0, shockwave(.22), 2.2); put(y, .0031 * wob(.3), shockwave(.22), -.9)
-    y += hp(noise(d), 2400, 3) * np.exp(-t / .0016) * 1.3
-    if close:
-        # The air closes behind it, falling in pitch as it goes.
-        f = np.interp(t, [0, .05, .35], [4600, 2600, 900]) * wob(.08)
-        hiss = bp(noise(d), 900, 7000) * np.minimum(1, t / .008) * np.exp(-np.maximum(0, t - .008) / .06)
-        y += hiss * .34 + np.sin(2 * np.pi * np.cumsum(f * (1 + .02 * lp(noise(d), 60) * 20)) / R) * np.exp(-t / .04) * .16
-        return scatter(y, .28, 60, .22, 5200)
-    return lp(scatter(y, .40, 120, .34, 3600), 7000)
-for v in range(3):
-    make(f"rifles/snap{v}", .92, lambda: snap(True)); make(f"rifles/crack{v}", .85, lambda: snap(False))
 
 # --- Where a round lands --------------------------------------------------
 def strike(d, bright, body, f, k):
@@ -235,7 +221,7 @@ def casing():
     y = np.zeros(int(.6 * R)); at = .01; g = 1.
     for q in range(int(rng.integers(2, 4))):
         f = 3300 * wob(.05); d = .16
-        put(y, at, ring([f, f * 1.52, f * 2.31, f * 3.05], [.030, .022, .014, .008], [.8, .7, .5, .25], d) * (.5 + .5 * g) + crunch(d, 9, 900, 5200, .012) * .5, g)
+        put(y, at, ring([f, f * 1.52, f * 2.31, f * 3.05], [.009, .008, .006, .004], [.5, .5, .4, .25], d) * (.5 + .5 * g) + crunch(d, 14, 900, 6500, .012) * .8, g)
         at += .13 * wob(.25) * g ** .5; g *= .42
     return y
 def stone_land():
