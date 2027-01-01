@@ -534,21 +534,21 @@ func event(kind:String,a:Array)->void:
 				if kind=="predicted":shot_pending=.72
 				cam.fire(a[1],fitted,p.brace)
 			if p and is_instance_valid(p.mesh_body):p.mesh_body.gun_view.fire()
-			sound.shot(a[2],a[3],cam.position,a[1],p==session.me(),K.rifle(a[1],fitted).speed*session.rules.speed,cam.get_world_3d().direct_space_state)
+			sound.shot(a[2],a[3],cam.position,a[1],p==session.me(),K.rifle(a[1],fitted).speed*session.rules.speed,cam.get_world_3d().direct_space_state,K.rifle(a[1],fitted).muzzle)
 		"stone":
 			tells.throw_stone(a)
-			whisper("stone_throw",a[1],-8.)
+			whisper("stone_throw",a[1],-5.)
 			if a[0]==session.local_id:cam.toss()
 			var thrower=session.players.get(a[0])
 			if thrower and is_instance_valid(thrower.mesh_body):thrower.mesh_body.toss()
 		"stone_land":
 			tells.stone_land(a[0])
-			whisper("stone_land",a[0],-2.)
+			whisper("stone_land",a[0],1.)
 		"mark":
 			glass.note(a)
 			sound.ui("mark")
 		"reload":
-			if p:sound.reload_at(p.eye_pos(),p.gun,p==session.me())
+			if p:sound.reload_at(p.eye_pos(),p.gun,p==session.me(),p.arm().reload_time)
 		"impact":
 			markers.end_trace(a[4])
 			tells.impact(a)

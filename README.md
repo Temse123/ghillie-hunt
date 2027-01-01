@@ -17,6 +17,9 @@ Older test builds are in [download](download).
 - **Full ghillie wraps.** Burlap and foliage now cover each rifle from the butt to the muzzle and around the scope. Only the glass, scope dials, bolt, trigger, magazine and open muzzle brakes stay clear. **No wrap** shows the bare rifle.
 - **Attachments** in five places, two choices each: suppressor or heavy brake, short or long barrel, 2–8× or 6–20× scope, bipod or hand stop, extended or quick-pull magazine. They change bullet speed, drop and drift, kick, sway, time to aim, reload, rounds and how far a shot carries. Each rifle keeps its own set.
 - **Loadouts** in the main menu is where you choose your suit, wrap, rifle and attachments. Every pick is saved at once, and you start the match with it.
+- **Stones** fly about 3 m further (23 m instead of 20 on level ground) and are a little louder, both the throw and the landing.
+- **No heartbeat while running.** You only hear your heart when the breath you hold in the scope runs out.
+- **Stamina lasts 30% longer:** 11.7 seconds of sprinting instead of 9. The host can still change it.
 - **Everyone needs 1.4.** Older versions cannot join a 1.4 room, or the other way round. The game says so.
 
 ## Keep the hunt moving   ·   1.3

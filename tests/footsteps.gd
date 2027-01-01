@@ -79,10 +79,10 @@ func run()->void:
 	p.reload=2.;walk(p,Vector3.ZERO,.1);audio.reload_at(p.eye_pos(),0,false)
 	expect(audio.pool.filter(func(v):return v.stream!=null and v.stream.resource_path.contains("/reload0")).size()==1,"one magazine change")
 	p.reload=0.;walk(p,Vector3.ZERO,.05)
-	# A calm heart is silent. A racing one is heard by its owner alone.
-	audio.beat.stop();walk(p,p.visual,1.5,p);expect(!audio.beat.playing,"calm heart")
-	p.heart=1.;walk(p,p.visual,1.5);expect(!audio.beat.playing,"somebody else's heart")
-	walk(p,p.visual,1.5,p);expect(audio.beat.playing,"racing heart");p.heart=0.
+	# Running never beats in your ears, however hard the heart works. Held breath running out does.
+	audio.beat.stop();p.heart=1.;walk(p,p.visual,1.5,p);expect(!audio.beat.playing,"silent heart while running")
+	p.heart=0.;p.steady=true;p.breath=.1;walk(p,p.visual,1.5);expect(!audio.beat.playing,"somebody else's heart")
+	walk(p,p.visual,1.5,p);expect(audio.beat.playing,"the last of a held breath");p.steady=false;p.breath=1.
 	# The report arrives after the round. Only a close pass snaps.
 	for v in audio.pool:v.stop();v.stream=null
 	audio.shot(Vector3(0,0,-120),Vector3(0,0,1),Vector3(2,0,0),0,false,340.)

@@ -2,7 +2,7 @@ class_name Stones
 extends RefCounted
 # A thrown stone. The host's copy decides where it lands. Every machine runs the
 # same arc against the same ground to draw it.
-const SPEED=16.5
+const SPEED=18.
 const LIFT=.30
 const WAIT=2.0
 const GRAVITY=9.81
