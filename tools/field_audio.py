@@ -118,13 +118,34 @@ def land(g, v, n, k, curve=BLOOM, **more):
         x = cut(AIR, name, v + q, n / R + .3); x = fit(pitched(x, k * wob(.03)), n); y += x if q == 0 else .7 * x[:, ::-1]
     return shape(y, curve, hold=.030, **more)
 SOFTER = .6   # The player asked for 40% less crack. The echo and the push underneath keep their level.
-def shot(i, v, d=None):
-    """The crack, with only a hint of the land. The echo of the place is a clip of its own."""
+def distant(i, v, d=None):
+    """The shot that travel() sends across the valley. Its rounded peaks are lost on the way."""
     g = GUNS[i]; d = d or 1.9 * g["land"]; n = int(d * R); k = g["pitch"] * wob(.015)
     y = shape(wall(g, v, n, k), CRACK, g["crack"], g["tone"])
     near = fit(pitched(cut(NEAR, g["near"], v, d), k), n); y += hp(near, 300) * np.exp(-secs(d) / .003)[:, None] * .30   # the very first edge
     a, b, c, w = g["thump"]; rest = .28 * land(g, v, n, k, scale=g["land"], tone=g["tone"]) + (thump(d, a * wob(.04), b * wob(.03), c) * w)[:, None]
     full = g["body"] / loud(y + rest); return knee((knee(y * full) * SOFTER + rest * full))
+def even(y, hold=.0016, much=.65):
+    """Takes single spikes out of dense noise, octave by octave. Left in, they crackle."""
+    out = lp(y, 300, 1); rest = y - out
+    for lo, hi in ((300, 1200), (1200, 4500), (4500, 16000)):
+        x = sosfiltfilt(butter(1, [lo, hi], "band", fs=R, output="sos"), rest, axis=0); e = (x ** 2).mean(1); w = np.hanning(int(hold * 2 * R) | 1); wide = np.hanning(int(.024 * R) | 1)
+        fast = fftconvolve(e, w / w.sum(), "same").clip(1e-14); slow = fftconvolve(e, wide / wide.sum(), "same").clip(1e-14)
+        out = out + x * np.minimum((slow / fast) ** (much / 2), 2.)[:, None]
+    return out
+def ceiling(y, top):
+    """Turns loud moments down for a few thousandths of a second. Never bends the wave itself."""
+    a = np.abs(y).max(1); k = int(.0015 * R); m = a.copy()
+    for q in (k // 4, k // 2, k): m = np.maximum(m, np.maximum(np.roll(m, q), np.roll(m, -q)))
+    w = np.hanning(2 * k + 1); g = fftconvolve(np.minimum(1, top / m.clip(1e-9)), w / w.sum(), "same"); g[:k] = g[k]; return y * g[:, None]
+def shot(i, v):
+    """Close by: the crack, the push and the short natural fall of the recording. Next to no echo."""
+    g = GUNS[i]; d = .75 * g["land"] ** .5; n = int(d * R); t = secs(d + .01)[:n]; k = g["pitch"] * wob(.015)
+    y = tilt(even(shape(wall(g, v, n, k), CRACK, g["crack"], g["tone"])), 5000, -2.5)
+    near = fit(pitched(cut(NEAR, g["near"], v, d), k), n); y += hp(near, 300) * np.exp(-t / .003)[:, None] * .18
+    air = fit(pitched(cut(AIR, g["air"], v, d + .2), k), n); y += air * (np.minimum(1, t / .03) * np.exp(-t / .16))[:, None] * .30
+    a, b, c, w = g["thump"]; y += (thump(d + .01, a * wob(.04), b * wob(.03), c)[:n] * w)[:, None]
+    return ceiling(y / loud(y) * g["body"] * SOFTER, .80)
 def hushed(i, v):
     """A suppressor: the gas comes out as a dull, short cough, with the round's own crack far ahead of it."""
     g = GUNS[i]; d = .95; t = secs(d); y = fit(pitched(cut(NEAR, g["near"], v, d), g["pitch"] * 1.12 * wob(.02)), len(t)) + .5 * fit(pitched(cut(AIR, g["air"], v, d), g["pitch"]), len(t))
@@ -148,7 +169,7 @@ for v in range(3):
 def travel(i, v, metres):
     """Air takes the top, trunks smear the front, and the land's own roll takes over."""
     d = {65: 1.7, 140: 2.2, 270: 2.8}[metres]; g = GUNS[i]; n = int(d * R); t = secs(d); far = metres / 270
-    y = fit(shot(i, v).mean(1), n)
+    y = fit(distant(i, v).mean(1), n)
     roll = fit(pitched(cut(AIR, g["air"], v + 1, d + .2), g["pitch"] * 1.05 * wob(.03)).mean(1), n)
     roll = squeeze(roll, .10 + .18 * far); roll *= np.minimum(1, t / (.004 + .05 * far)) * np.exp(-t / (.45 + .55 * far) / (1.2 if i == 2 else .8 if i == 1 else 1.))
     y = y / loud(y) * SOFTER + roll / loud(roll) * (.35 + .75 * far)

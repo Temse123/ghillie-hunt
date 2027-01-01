@@ -6,6 +6,10 @@ The previous Windows game was an Electron and Three.js build. Its movement sampl
 
 Godot 4.8 stable, Forward+, Vulkan, Jolt, fixed 60 Hz physics. The game uses native GDScript, procedural meshes, scanned materials and an animated glTF deer. Windows x64 release and debug templates are kept outside the project. No matchmaking account, web runtime or bots.
 
+## Close shots 1.5.3
+
+shot() builds the close reports and distant() the source for the far ones, so each can change alone. The crackle came from rounding off peaks up to twice full scale and from single spikes in the layered recordings. even() and ceiling() replace the rounding. CLOSE_DB and CLOSE_ECHO in sound.gd make close shots softer and dry, fading out between 20 and 55 m.
+
 ## The crack 1.5.1
 
 field_audio.py no longer compresses the shots, which made them sound like a wooden block. shape() holds each octave of the recordings to a curve over time: CRACK, a wall of bright noise for 85 ms, and BLOOM, the echo that returns after 0.2 s. The curves follow a clip the player liked, which was only measured. None of its audio is in the project. The report holds the crack and the tail_ clips hold the bloom of each place. The bolt is cut from tools/recordings alone. tests/rainfall.gd walks the real map at 65,000 places and compares the roof rain with the ceilings overhead.

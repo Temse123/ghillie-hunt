@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.5.2
+# Ghillie Hunt 1.5.3
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,15 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.5.2**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.2.exe) | The newest version. It also plays with 1.4 to 1.5.1. |
+| [**1.5.3**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.3.exe) | The newest version. It also plays with 1.4 to 1.5.2. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## Cleaner close shots   ·   1.5.3
+
+- **Your own rifle and shots close to you** are about 30% quieter, no longer crackle and have only a trace of echo.
+- **Shots from about 55 m and further** sound as they did.
 
 ## A softer crack   ·   1.5.2
 

@@ -5,10 +5,13 @@ const NORMAL_MAX_DB=3.0
 # Which recording of a shot to use, by the last metre it covers.
 const BANDS=[["report",36.],["mid",100.],["far",200.],["dist",INF]]
 # Your own rifle, close to your ear: gain for each model, and for the echo behind it.
-const OWN_DB=[-4.8,-5.4,-3.8,-5.4,-8.]
+const OWN_DB=[-8.1,-9.2,-6.9,-8.5,-9.5]
+# Close shots are dry and softer. Both give way between 20 and 55 m, and nothing changes beyond.
+const CLOSE_ECHO:=-12.
+const CLOSE_DB:=-3.1
 const ECHO_DB={"woods":-.5,"open":-.5,"built":-1.5,"snow":-6.}
 # With a suppressor.
-const HUSH_DB=[-7.,-8.,-5.5]
+const HUSH_DB=[-13.,-14.,-11.5]
 # A bigger charge shakes a lower note out of the same valley.
 const ECHO_PITCH=[1.,1.1,.88,1.12,1.02]
 # Times the bolt and reload clips were made for. A borrowed set stretches to fit the rifle.
@@ -241,7 +244,7 @@ func preview(key:String,gun:int)->void:
 	audition.stream=bank[key+str(s)]
 	audition.volume_db=OWN_DB[s] if key=="report" else -9.5
 	audition.pitch_scale=1.
-	if key=="report":hold(take("tail_"+place,[0,1,2]),OWN_DB[s]+ECHO_DB[place],ECHO_PITCH[s])
+	if key=="report":hold(take("tail_"+place,[0,1,2]),OWN_DB[s]+ECHO_DB[place]+CLOSE_ECHO,ECHO_PITCH[s])
 	if key=="bolt":audition.pitch_scale=CYCLE_MADE[s]/K.rifles[gun].cycle
 	if key=="reload":audition.pitch_scale=RELOAD_MADE[s]/K.rifles[gun].reload_time
 	audition.play()
@@ -269,11 +272,13 @@ func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false,muzzle:int=0)->voi
 			dip=-6.
 		else:
 			hold(take("report%d"%s,["a","b","c"]),OWN_DB[s],randf_range(.988,1.012))
-			hold(echo,OWN_DB[s]+ECHO_DB[where],ECHO_PITCH[s]*randf_range(.97,1.03))
+			hold(echo,OWN_DB[s]+ECHO_DB[where]+CLOSE_ECHO,ECHO_PITCH[s]*randf_range(.97,1.03))
 			if muzzle==2:hold(take("blast",[0,1,2]),OWN_DB[s]-1.,randf_range(.97,1.03))
 			dip=-15.
 	else:
 		var vol:float=shot_db(d)+[0.,-.8,1.2][gun]+(1.2 if muzzle==2 else 0.)
+		var nearby:=1.-smoothstep(20.,55.,d)
+		vol+=CLOSE_DB*nearby
 		# A suppressor takes a little off up close and nearly everything across the valley.
 		if quiet:vol-=9.+d*.06
 		var hidden:=screened(pos,listener)
@@ -292,7 +297,7 @@ func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false,muzzle:int=0)->voi
 		e.panning_strength=.9;e.pitch_scale=ECHO_PITCH[gun]*randf_range(.97,1.03)
 		e.attenuation_filter_cutoff_hz=3000.;e.attenuation_filter_db=-minf(20.,d*.07)
 		# The echo falls away more slowly than the shot itself.
-		e.volume_db=vol+ECHO_DB[where]-(13. if quiet else 8.)+minf(4.,d*.02);e.max_db=3.
+		e.volume_db=vol+ECHO_DB[where]-(13. if quiet else 8.)+minf(4.,d*.02)+(CLOSE_ECHO-CLOSE_DB)*nearby;e.max_db=3.
 		e.play()
 	if own or d<14.:cycle_bolt(pos,gun,s,own)
 
@@ -305,7 +310,7 @@ func cycle_bolt(pos:Vector3,gun:int,s:int,own:bool)->void:
 	get_tree().create_timer(time*.18).timeout.connect(func():
 		if ending:return
 		var name:=take("bolt%d"%s,["a","b"]);var pitch:float=CYCLE_MADE[s]/time
-		if own:stroke.voice=hold(name,-9.5,pitch)
+		if own:stroke.voice=hold(name,-12.,pitch)
 		else:
 			emit(name,pos,-11.);stroke.voice=pool[head];pool[head].pitch_scale=pitch)
 	get_tree().create_timer(time*.42+.52).timeout.connect(func():
