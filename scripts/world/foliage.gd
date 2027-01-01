@@ -27,6 +27,9 @@ const Suit=preload("res://scripts/world/ghillie.gd")
 # lists the tiles.
 const SWARD=[9,0,1,11,10, 3,9,8,0,1, 1,15,11,9,0, 12,3,8,9,14, 13,10,0,4,13, 10,13,4,0,10]
 const PETALS=[Color("dfb92c"),Color("b5503a"),Color("6f7fb5"),Color("e6e1d0")]
+# Height of the wild field. At this value a crouched hunter shows as much as before
+# the cards grew fuller, at every distance and quality level.
+const STATURE=.89
 static var drifts:Texture2D
 # Where the gusts have got to. Kept by adding up the wind, so a change of heading
 # or strength bends their course and never makes them jump.
@@ -65,6 +68,7 @@ func _init(map:int)->void:
 	grass.set_shader_parameter("sheet",preload("res://assets/pbr/meadow.png"))
 	grass.set_shader_parameter("sheet_n",preload("res://assets/pbr/meadow_n.png"))
 	grass.set_shader_parameter("drifts",drift_map())
+	grass.set_shader_parameter("stature",STATURE)
 	grass.set_shader_parameter("sward",PackedFloat32Array(SWARD))
 	grass.set_shader_parameter("petals",PackedColorArray(PETALS))
 	var c:Color=Color(.98,1.01,.90)
@@ -466,6 +470,8 @@ func golden()->Mesh:
 			var from:=top+Vector3.DOWN*(j*.013)+ray*(.008+.0025*j)
 			var out:=ray*rng.randf_range(.026,.046)+Vector3.UP*rng.randf_range(.0,.03)
 			data.blade(from,from+out,ray.cross(Vector3.UP)*rng.randf_range(.011,.017),.006,Color(tint.darkened(.16*rng.randf()),.8),j%3==0)
+	# The crop hid people as well as ever, so it stands at its old height.
+	for i in data.vertices.size():data.vertices[i].y/=STATURE
 	var mesh:=ArrayMesh.new()
 	data.attach(mesh,grass,.026,.012)
 	return mesh

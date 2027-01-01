@@ -412,8 +412,8 @@ func position_rifle(loading:float,bob:float)->void:
 	var depth:=lerpf(relief,radius*(.889/.46),raised)
 	var pad:float=(232.*v.hud+35.)/bounds.y
 	var room:=1.125*(.5*aspect-pad)-1.12*radius/relief
-	var shoulder:=Vector3(clampf(room,.235,.422),-.301,0.)*depth*down
-	var rest:=Vector3(.028,.060,-.043)*down
+	var shoulder:=Vector3(clampf(room,.235,.422),-.375,0.)*depth*down
+	var rest:=Vector3(.012,.060,-.043)*down
 	var still:=Transform3D(Basis.from_euler(rest),Vector3.ZERO)
 	still.origin=shoulder+Vector3(0.,0.,-depth)-still.basis*Gun.EYEPIECE
 	# Bring the well up toward the middle of the view for the magazine, then

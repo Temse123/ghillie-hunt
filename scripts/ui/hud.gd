@@ -211,7 +211,8 @@ func compass(s,m,p,k:float)->void:
 	var span:=62.
 	var actor=game.watched()
 	var here:Vector3=actor.visual if actor else p.visual
-	shade(c+Vector2(0,10*k),Vector2(half*1.25,58*k))
+	# Wide and faint, or it stands out as a dark patch against a bright sky.
+	shade(c+Vector2(0,6*k),Vector2(half*1.7,72*k),.42)
 	var bearing:float=fposmod(-rad_to_deg(game.cam.rotation.y),360.)
 	for step in range(-13,14):
 		var deg:float=(roundi(bearing/5.)+step)*5.
