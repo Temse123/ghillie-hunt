@@ -116,7 +116,8 @@ func _ready()->void:
 		for i in VARIANTS[id]:bank[id+str(i)]=load("res://assets/audio/move/"+id+str(i)+".wav")
 	for id in ["slide","breath_in","breath_out"]:bank[id]=load("res://assets/audio/move/"+id+".wav")
 	for id in MENU:bank["ui_"+id]=load("res://assets/audio/ui/"+id+".wav")
-	bank["steel"]=steel()
+	# The ring of a hanging plate: a few bell partials that die away at their own pace.
+	bank["steel"]=load("res://assets/audio/hits/steel.wav")
 	for i in 8:
 		var source:=AudioStreamPlayer.new()
 		source.bus="Interface";add_child(source);clicks.append(source)
@@ -384,19 +385,6 @@ func shot(origin:Vector3,line:Vector3,ear:Vector3,gun:int,own:bool,speed:float,s
 		get_tree().create_timer(thump).timeout.connect(func():
 			if !ending:fire(origin,ear,gun,false,muzzle))
 
-# The ring of a hanging plate: a few bell partials that die away at their own pace.
-static func steel()->AudioStreamWAV:
-	var rate:=32000
-	var data:=PackedByteArray();data.resize(rate*3)
-	for i in rate*3/2:
-		var t:=float(i)/rate
-		var v:=0.
-		for part in [[612.,.30,2.6],[1487.,.26,3.6],[1502.,.16,3.4],[2718.,.17,6.],[4236.,.11,10.],[6105.,.07,17.]]:v+=sin(TAU*part[0]*t)*part[1]*exp(-t*part[2])
-		v+=(sin(t*91337.)*sin(t*57113.))*.35*exp(-t*160.)
-		data.encode_s16(i*2,int(clampf(v*.72*minf(1.,(1.5-t)*8.),-1.,1.)*32000.))
-	var w:=AudioStreamWAV.new()
-	w.format=AudioStreamWAV.FORMAT_16_BITS;w.mix_rate=rate;w.data=data
-	return w
 func plate(pos:Vector3,metres:float)->void:
 	# Sound takes its time over a long range, like the shots do.
 	get_tree().create_timer(metres/SPEED_OF_SOUND).timeout.connect(func():

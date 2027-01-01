@@ -41,12 +41,8 @@ var struck:=""
 func setup(world,match_session)->void:
 	field=world;session=match_session
 	ray.collision_mask=1
-	var noise:=FastNoiseLite.new()
-	noise.seed=19;noise.frequency=.021;noise.fractal_octaves=4
-	var billow:=NoiseTexture2D.new()
-	billow.width=256;billow.height=256;billow.seamless=true;billow.generate_mipmaps=true;billow.noise=noise
 	haze.shader=preload("res://shaders/puff.gdshader")
-	haze.set_shader_parameter("billow",billow)
+	haze.set_shader_parameter("billow",preload("res://assets/noise/puffs.res"))
 	solid.shader=preload("res://shaders/chip.gdshader")
 	for pair in [[clouds,PUFFS,haze],[bits,CHIPS,solid]]:
 		var pool:MultiMesh=pair[0]

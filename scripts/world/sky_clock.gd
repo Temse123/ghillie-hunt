@@ -32,14 +32,7 @@ func _ready()->void:
 	env.sky.process_mode=Sky.PROCESS_MODE_REALTIME
 	sky.shader=preload("res://shaders/sky.gdshader")
 	env.sky.sky_material=sky
-	var heaps:=FastNoiseLite.new()
-	heaps.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH;heaps.seed=41
-	heaps.frequency=.0068;heaps.fractal_octaves=5;heaps.fractal_gain=.52
-	heaps.domain_warp_enabled=true;heaps.domain_warp_amplitude=26.;heaps.domain_warp_frequency=.011
-	var billow:=NoiseTexture2D.new()
-	billow.width=512;billow.height=512;billow.seamless=true;billow.generate_mipmaps=true
-	billow.noise=heaps
-	sky.set_shader_parameter("billow",billow)
+	sky.set_shader_parameter("billow",preload("res://assets/noise/clouds.res"))
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled=true

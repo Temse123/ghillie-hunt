@@ -55,7 +55,7 @@ var job:=-1
 var rim
 const TILE=16
 const CLUMPS=1410
-var sample:NoiseTexture2D
+var sample:Texture2D
 var trees:Node3D
 var base:=Node3D.new()
 var collision:=StaticBody3D.new()
@@ -327,10 +327,7 @@ func survey_chart()->void:
 	chart=data
 
 func terrain()->void:
-	var source:=FastNoiseLite.new()
-	source.frequency=.056;source.fractal_octaves=5
-	sample=NoiseTexture2D.new()
-	sample.noise=source;sample.width=512;sample.height=512;sample.seamless=true
+	sample=preload("res://assets/noise/earth.res")
 	land.shader=preload("res://shaders/land.gdshader")
 	land.set_shader_parameter("earth",sample)
 	preload("res://scripts/world/materials.gd").forest_floor(land)
@@ -381,16 +378,11 @@ func terrain()->void:
 # The plunge pools. The ground cuts the outline.
 func flood()->void:
 	water.shader=preload("res://shaders/water.gdshader")
-	var waves:=FastNoiseLite.new()
-	waves.seed=5;waves.frequency=.022;waves.fractal_octaves=3
-	var ripple:=NoiseTexture2D.new()
-	ripple.width=512;ripple.height=512;ripple.seamless=true;ripple.generate_mipmaps=true
-	ripple.as_normal_map=true;ripple.bump_strength=9.;ripple.noise=waves
-	water.set_shader_parameter("ripple",ripple)
+	water.set_shader_parameter("ripple",preload("res://assets/noise/ripple.res"))
 	water.set_shader_parameter("noise",sample)
 	var under:=ShaderMaterial.new()
 	under.shader=preload("res://shaders/underside.gdshader")
-	under.set_shader_parameter("ripple",ripple)
+	under.set_shader_parameter("ripple",preload("res://assets/noise/ripple.res"))
 	water.next_pass=under
 	for p in pools:
 		surface(disc(p.z+3.2),Vector3(p.x,p.w,p.y))

@@ -1,6 +1,8 @@
 class_name HuntPrefs
 extends RefCounted
 const FILE="user://field.cfg"
+# The start-up screen has already put the window in its place.
+static var placed:=false
 const BINDINGS={
 "forward":KEY_W,"back":KEY_S,"left":KEY_A,"right":KEY_D,"jump":KEY_SPACE,"sprint":KEY_SHIFT,
 "crouch":KEY_C,"prone":KEY_Z,"slide":KEY_CTRL,"fire":-1,"aim":-2,"reload":KEY_R,"zoom_in":-4,"zoom_out":-5,

@@ -89,7 +89,8 @@ func _ready()->void:
 		server(args)
 		return
 	cfg.read()
-	if !probing:cfg.apply_display()
+	if !probing:
+		if !HuntPrefs.placed:cfg.apply_display()
 	else:cfg.locked=true;cfg.house={};cfg.values=cfg.DEFAULT.duplicate();cfg.keys=cfg.BINDINGS.duplicate();cfg.keys_apply()
 	clock=preload("res://scripts/world/sky_clock.gd").new()
 	add_child(clock)
@@ -115,6 +116,9 @@ func _ready()->void:
 	apply_settings()
 	# No map is in memory yet. The first one loads when a match is opened or joined.
 	menu.home()
+	# The loadout page opens at once with the kit that was worn last.
+	var v:Dictionary=cfg.values
+	Wardrobe.want(v.suit,v.gun,K.wrapped(v.suit,v.wrap),v["build%d"%v.gun])
 	if args.has("--benchmark"):begin_benchmark()
 
 func open_online()->void:
