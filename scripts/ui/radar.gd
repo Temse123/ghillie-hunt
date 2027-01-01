@@ -13,6 +13,7 @@ const BLOOM=Color("a8933a")
 const LOOKOUT=Color("c8674c")
 const BORDER=Color("f0a35c")
 var sheet:ImageTexture
+var drawn:=0
 var game
 var extent:float
 var center:Vector2
@@ -26,7 +27,12 @@ func bake(g)->void:
 	game=g;mouse_filter=MOUSE_FILTER_IGNORE
 	extent=g.field.radius
 	brim=outline(g.field)
-	sheet=ImageTexture.create_from_image(plan(g.field))
+	var land=g.field
+	# A rematch on the same field keeps its map.
+	if drawn!=land.get_instance_id():
+		var image:Image=await draw_plan(land)
+		if !is_instance_valid(land) or land!=g.field:return
+		sheet=ImageTexture.create_from_image(image);drawn=land.get_instance_id()
 	queue_redraw()
 
 # The line where players stop.
@@ -38,30 +44,48 @@ static func outline(f)->PackedVector2Array:
 # The field from above. The Maps tab has a finer one, with the woods tinted by how
 # close the trees stand and the pools under the falls filled in.
 static func plan(f,n:int=448,fine:bool=false)->Image:
+	var thick:=closeness(f,n) if fine else null
+	var bytes:=PackedByteArray()
+	for j in n:bytes.append_array(row(f,n,fine,thick,j))
+	return finish(f,n,fine,bytes)
+
+# The same on all processor cores. The loading screen keeps moving meanwhile.
+static func draw_plan(f,n:int=448)->Image:
+	var rows:=[];rows.resize(n)
+	await f.share(n,func(j:int)->void:rows[j]=row(f,n,false,null,j),1.,1.)
+	var bytes:=PackedByteArray()
+	for line in rows:bytes.append_array(line)
+	return finish(f,n,false,bytes)
+
+static func row(f,n:int,fine:bool,thick:Image,j:int)->PackedByteArray:
 	var reach:float=f.radius
 	var half:=n*.5
-	var k:=n/448.
-	var image:=Image.create(n,n,false,Image.FORMAT_RGB8)
+	var line:=PackedByteArray();line.resize(n*3)
 	# Snow maps are drawn paler, still dark enough for the markers.
 	var earth:=Color("66747d") if f.winter else GROUND
 	var wood:=GROVE_SNOW if f.winter else GROVE
-	var thick:=closeness(f,n) if fine else null
-	for j in n:
-		for i in n:
-			var p:=(Vector2(i,j)/half-Vector2.ONE)*reach
-			var h:float=f.floor_at(p.x,p.y)
-			var col:=earth.lightened(clampf(.03+h*.012,0,.3))
-			if fine:col=col.lerp(wood,smoothstep(.25,1.,thick.get_pixel(i,j).r)*.85)
-			col=col.lerp(BLOOM,(.3 if f.winter else .62)*f.blossom(p))
-			if f.trail(p.x,p.y)<2:col=PATH
-			if h<f.pond_y and f.water_distance(p.x,p.y)<1.0:col=WATER
-			if fine:
-				var bank:Vector2=f.shore(p.x,p.y)
-				if bank.x<1. and h<bank.y:col=WATER
-			if absf(fmod(h,2))<.06:col=col.darkened(.09)
-			if f.water_distance(p.x,p.y)<0.:col=WATER
-			if f.beyond(p.x,p.y)>0.:col=Color("121613")
-			image.set_pixel(i,j,col)
+	for i in n:
+		var p:=(Vector2(i,j)/half-Vector2.ONE)*reach
+		var h:float=f.floor_at(p.x,p.y)
+		var col:=earth.lightened(clampf(.03+h*.012,0,.3))
+		if fine:col=col.lerp(wood,smoothstep(.25,1.,thick.get_pixel(i,j).r)*.85)
+		col=col.lerp(BLOOM,(.3 if f.winter else .62)*f.blossom(p))
+		if f.trail(p.x,p.y)<2:col=PATH
+		if h<f.pond_y and f.water_distance(p.x,p.y)<1.0:col=WATER
+		if fine:
+			var bank:Vector2=f.shore(p.x,p.y)
+			if bank.x<1. and h<bank.y:col=WATER
+		if absf(fmod(h,2))<.06:col=col.darkened(.09)
+		if f.water_distance(p.x,p.y)<0.:col=WATER
+		if f.beyond(p.x,p.y)>0.:col=Color("121613")
+		line[i*3]=col.r8;line[i*3+1]=col.g8;line[i*3+2]=col.b8
+	return line
+
+static func finish(f,n:int,fine:bool,bytes:PackedByteArray)->Image:
+	var reach:float=f.radius
+	var half:=n*.5
+	var k:=n/448.
+	var image:=Image.create_from_data(n,n,false,Image.FORMAT_RGB8,bytes)
 	for pt in f.cover:
 		var xy:=Vector2(pt.x,pt.z)*half/reach+Vector2.ONE*half
 		var sz:=maxi(1,int((1+123/reach)*k)) if pt.y<3 else maxi(1,int(k))

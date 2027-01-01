@@ -34,6 +34,7 @@ var showing:bool=false
 var display_gun:bool=false
 var hanging:=false
 var rehearsing:=false
+var loads:=0
 var display_gear:Array=[]
 var scoped:bool=false
 var tactical:bool=false
@@ -196,11 +197,13 @@ func build_land(r:Dictionary,visible_world:bool)->void:
 		apply_settings()
 
 func load_world()->void:
+	loads+=1
+	var turn:=loads
 	var r:Dictionary=session.rules
 	if !field or !field.built or field.winter!=R.winter(r) or field.radius!=R.radius(r):
 		await build_land(r,!dedicated)
 	r=session.rules
-	if session.stage!="loading" or !field or !field.built or field.winter!=R.winter(r) or field.radius!=R.radius(r):return
+	if turn!=loads or session.stage!="loading" or !field or !field.built or field.winter!=R.winter(r) or field.radius!=R.radius(r):return
 	if !dedicated:
 		strip()
 		apply_settings()
@@ -213,7 +216,9 @@ func load_world()->void:
 			markers.add_child(tracks);tracks.setup(field,session)
 		var signs=preload("res://scripts/world/signs.gd").new()
 		markers.add_child(signs);signs.setup(field,session)
-		hud.radar.bake(self);hud.clear()
+		await hud.radar.bake(self)
+		if turn!=loads or session.stage!="loading" or !markers or !field or !field.built:return
+		hud.clear()
 		cam.focused=-1
 		watched_id=0;controlled_life=-1
 		# Everybody's suit and rifle is finished before the first one is seen.
@@ -221,9 +226,9 @@ func load_world()->void:
 		while !Wardrobe.idle():
 			await get_tree().process_frame
 			Wardrobe.work()
-		if session.stage!="loading" or !field or !field.built:return
+		if turn!=loads or session.stage!="loading" or !field or !field.built:return
 		await rehearse()
-		if session.stage!="loading" or !field or !field.built:return
+		if turn!=loads or session.stage!="loading" or !field or !field.built:return
 	session.world_ready(field)
 
 # The graphics card prepares each material the first time it is drawn. Draw the
