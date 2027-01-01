@@ -33,6 +33,7 @@ var closing:bool=false
 var showing:bool=false
 var display_gun:bool=false
 var hanging:=false
+var rehearsing:=false
 var display_gear:Array=[]
 var scoped:bool=false
 var tactical:bool=false
@@ -180,10 +181,15 @@ func build_land(r:Dictionary,visible_world:bool)->void:
 	var token:=generation
 	await get_tree().process_frame
 	if token!=generation:return
+	Wardrobe.resting=true
+	while !Wardrobe.running.is_empty():
+		await get_tree().process_frame
+		if token!=generation:return
 	field=Land.new()
 	add_child(field)
 	if clock:clock.winter=R.winter(r)
 	await field.build(r,visible_world)
+	if token==generation:Wardrobe.resting=false
 	if clock:clock.thin=.25;clock.last_hour=-8
 	if !dedicated and token==generation:
 		field.fauna.cry.connect(sound.call_out)
@@ -214,9 +220,54 @@ func load_world()->void:
 		dress()
 		while !Wardrobe.idle():
 			await get_tree().process_frame
-			Wardrobe.work(3)
+			Wardrobe.work()
+		if session.stage!="loading" or !field or !field.built:return
+		await rehearse()
 		if session.stage!="loading" or !field or !field.built:return
 	session.world_ready(field)
+
+# The graphics card prepares each material the first time it is drawn. Draw the
+# field, a hunter, a rifle and what a shot throws up once, behind the loading
+# screen, so that none of it stops the picture later.
+func rehearse()->void:
+	rehearsing=true
+	var token:=generation
+	var at:Vector2=field.bases[1] if field.bases.size()>1 else Vector2.ZERO
+	var spot:=Vector3(at.x,field.floor_at(at.x,at.y),at.y)
+	var gear:Array=K.full(session.kit)
+	var wrap:int=K.wrapped(gear[0],gear[2])
+	var extras:=Node3D.new();markers.add_child(extras)
+	var body:=Body.new();extras.add_child(body)
+	body.setup(gear[0],gear[1],wrap,gear[3])
+	body.position=spot+Vector3(0,0,-4)
+	body.pose(0.,0.,0.,0.,false,false,false,0.)
+	body.gun_view.fire()
+	var held:=Gun.new();extras.add_child(held)
+	held.setup(gear[1],wrap,gear[0],-1,gear[3]);held.fire()
+	var slug:MeshInstance3D=Gun.F.instance(extras,bullet.slug.mesh,spot+Vector3(.4,1.5,-2.))
+	Gun.F.instance(extras,bullet.wake.mesh,slug.position)
+	Gun.F.instance(extras,tells.spark(0).mesh,slug.position)
+	tells.spark(0).queue_free();tells.sparks.erase(0)
+	var was:int=cfg.values.aa
+	cam.keep_aspect=Camera3D.KEEP_WIDTH
+	cam.position=spot+Vector3.UP*1.65
+	for i in 8:
+		if i==0 or i==4:
+			for k in 3:
+				tells.impacts.puff(spot+Vector3(0,1.5,-3),Vector3.UP,Color(.5,.5,.5,.4),.1,.5,1.)
+				tells.impacts.chip(k,spot+Vector3(0,1.5,-3),Vector3.UP,Color.GRAY,.03,1.)
+		# Four ways round, near and through a scope.
+		cam.fov=cam.optic_fov(cfg.values.fov,1 if i<4 else 8)
+		cam.rotation=Vector3(0,i*PI*.5,0)
+		if i==4 and cfg.values.scope_aa!=was:cfg.aa(get_viewport(),cfg.values.scope_aa)
+		held.transform=cam.transform*Transform3D(Basis.IDENTITY,Vector3(.25,-.2,-.5))
+		held.report_age=0.;held.animate(0.,0.);body.gun_view.animate(0.,0.)
+		for k in 2:await get_tree().process_frame
+		if token!=generation or session.stage!="loading" or !is_instance_valid(extras):break
+	if is_instance_valid(extras):extras.queue_free()
+	if tells:tells.impacts.clear()
+	if cfg.values.scope_aa!=was:cfg.aa(get_viewport(),was)
+	rehearsing=false
 
 # Ask for the kit of everyone here. Each is made once, in the background.
 func dress()->void:
@@ -295,6 +346,7 @@ func preview(gear:Array,rifle:bool)->void:
 		Wardrobe.waiting.clear()
 		Wardrobe.want(skin,gear[1],wrap,gear[3])
 		if rifle==was and (preview_gun.barrel if rifle else preview_body.style>=0):return
+		Wardrobe.settle()
 	preview_gun.visible=rifle;preview_body.visible=!rifle
 	if rifle:
 		preview_gun.setup(gear[1],wrap,-1,-1,gear[3])
@@ -649,10 +701,10 @@ func call_match()->void:
 func _process(dt:float)->void:
 	if closing or dedicated or !menu:return
 	if session.active:dress()
-	Wardrobe.work(3 if session.stage=="loading" else 1)
+	Wardrobe.work()
 	if menu.screen=="loadout":showroom()
 	# Menus stand on a picture. The world is neither drawn nor run behind them.
-	var outside:bool=benchmark or showing or session.stage=="field"
+	var outside:bool=benchmark or showing or rehearsing or session.stage=="field"
 	if get_viewport().disable_3d==outside:get_viewport().disable_3d=!outside
 	if field:
 		field.visible=outside

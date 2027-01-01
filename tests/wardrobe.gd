@@ -19,7 +19,7 @@ func _initialize()->void:
 	for k in kits:Wardrobe.want(k.x,k.y,k.z,k.w)
 	var worst:=0;var from:=Time.get_ticks_msec()
 	while !Wardrobe.idle() and Time.get_ticks_msec()-from<20000:
-		var t:=Time.get_ticks_usec();Wardrobe.work(3);worst=maxi(worst,Time.get_ticks_usec()-t)
+		var t:=Time.get_ticks_usec();Wardrobe.work();worst=maxi(worst,Time.get_ticks_usec()-t)
 		await process_frame
 	print("made in ms ",Time.get_ticks_msec()-from,"  worst main-thread ms ",worst/1000.)
 	check(Wardrobe.idle(),"all kits finish")
