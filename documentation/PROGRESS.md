@@ -6,6 +6,16 @@ The previous Windows game was an Electron and Three.js build. Its movement sampl
 
 Godot 4.8 stable, Forward+, Vulkan, Jolt, fixed 60 Hz physics. The game uses native GDScript, procedural meshes, scanned materials and an animated glTF deer. Windows x64 release and debug templates are kept outside the project. No matchmaking account, web runtime or bots.
 
+## Rifles, attachments and loadouts 1.4
+
+resources/parts.gd lists what fits a rifle: five slots with two bits each in one number, the build. Kit.rifle(gun, build) returns the FieldRifle with every effect applied and keeps one of each; hunter.arm() is the one in hand. Build 0 is the 1.3 rifle, number for number. The build travels as the fourth entry of a kit, as a u16 in each snapshot (Wire.SIZE 49) and as the seventh entry of a shot. The host refuses a kit that Parts.valid does not accept. R.NET_REV is 107.
+
+combat/smith.gd builds the rifles from side profiles (Forge.plate, outline, flow), modelled on the M24A2, Barrett MRAD and AWM. All of it is generated, no outside model is used. combat/rifle.gd slices the finished rifle into sections and lays a burlap sleeve over them, then ties foliage on top, so the wrap follows whatever is fitted. Wrap -2 in a kit, Kit.BARE on a hunter, is no wrap.
+
+menus.gd saves each pick on the Loadouts page at once through game.choose. Preferences keep one build per rifle.
+
+tests/loadout.gd checks the numbers, the wire, the wrap of all three rifles with six builds, the page and the start of a match. Run it without --fixed-fps: loading has a time limit in game time. tests/armory.gd and tests/loadout_views.gd take pictures. tests/optics.gd has reported the same 251 failures since before 1.4, because its limits for the rifle at the hip predate 1.3.
+
 ## Snow 0.9.9
 
 rules.season is 0 for summer and 1 for snow. HuntRules.winter(), place() and weathers() read it. The season never touches geometry, colliders, spawns or cover: tests/winter.gd builds each map twice and compares them. valley.gd sets the global shader value "snow", and the outdoor shaders include snow.gdshaderinc. Suits and rifles share equipment.gdshader with buildings, so buildings, posts and bales use F.siding(), the same material with settle=1. A finish of F.SHELTERED keeps floors and furniture clear of snow.

@@ -15,7 +15,7 @@ func run()->void:
 	p.save(PATH)
 	var q=P.new()
 	q.read(PATH)
-	assert(q.values.fov==107 and q.values.rifle_set==4 and q.kit()==[7,2,9] and q.keys.ghillie==KEY_H)
+	assert(q.values.fov==107 and q.values.rifle_set==4 and q.kit()==[7,2,9,0] and q.keys.ghillie==KEY_H)
 	print("PASS independent settings round trip + conflict prevention")
 	g=load("res://scenes/range.tscn").instantiate()
 	root.add_child(g)

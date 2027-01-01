@@ -64,7 +64,7 @@ var trail_rate:=PackedVector3Array()
 var shown:=PackedVector3Array()
 var begun:=false
 
-func setup(skin:int,rifle:int,wrap:int)->void:
+func setup(skin:int,rifle:int,wrap:int,build:int=0)->void:
 	if !limbs.size():
 		for j in PARTS.size():limbs.append(F.instance(self,piece(j,skin)))
 		for j in 2:footwear.append(F.instance(self,Tailor.boot(skin)))
@@ -74,7 +74,7 @@ func setup(skin:int,rifle:int,wrap:int)->void:
 		for j in PARTS.size():limbs[j].mesh=piece(j,skin)
 		for boot in footwear:boot.mesh=Tailor.boot(skin)
 	style=skin
-	gun_view.setup(rifle,wrap,-1,skin)
+	gun_view.setup(rifle,wrap,-1,skin,build)
 
 static func piece(j:int,skin:int)->Mesh:
 	var id:=skin*100+j
@@ -188,6 +188,7 @@ func pose(dt:float,posture:float,moving:float,pitch:float,air:bool,slide:bool,ad
 		peer=move_toward(peer,float(glass),dt/.34)
 		rested=lerpf(rested,brace,k)
 		strain=lerpf(strain,heart,1.-exp(-dt*3.))
+	gun_view.planted=rested
 	thrown+=dt
 	lungs=fposmod(lungs+dt*TAU*(.23+.34*strain),TAU)
 	var raised:=smoothstep(0.,1.,shouldered)

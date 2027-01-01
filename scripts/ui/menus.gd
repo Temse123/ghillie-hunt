@@ -54,7 +54,7 @@ var shown_rules:int=0
 # Setting id to the control that edits it, for the page on show.
 var controls:Dictionary={}
 var samples:HBoxContainer
-var preview_gear:Array=[0,0,-1]
+var preview_gear:Array=[0,0,-1,0]
 var fade:Tween
 var knob:ImageTexture
 
@@ -277,7 +277,7 @@ func top_bar(active:String,label:String="")->void:
 		badge.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		badge.custom_minimum_size=Vector2(34,34);h.add_child(badge)
 		h.add_child(Control.new())
-		for pair in [["home","Home",home],["loadout","Loadout",open_loadout],["maps","Map",open_maps],["settings","Settings",open_settings]]:
+		for pair in [["home","Home",home],["loadout","Loadouts",open_loadout],["maps","Map",open_maps],["settings","Settings",open_settings]]:
 			var b:=btn(h,pair[1],go.bind(pair[2]) if active!=pair[0] else func():pass)
 			b.add_theme_font_size_override("font_size",21)
 			var on:bool=active==pair[0]
@@ -314,7 +314,7 @@ func home(reason:String="")->void:
 	var side:=region(-452,-92)
 	var list:=stack(side,380,2)
 	list.anchor_top=1;list.anchor_bottom=1;list.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	for v in [["Host match",host_menu,"Open a room for 2 to 16 friends."],["Join match",join_menu,"Enter a friend's room code, or look on your own network."],["Loadout",open_loadout,"Choose your ghillie suit and rifle."],["Map",open_maps,"See the field in summer and in snow."],["How to play",open_help,"The hunt, your tools and the keys, on one page."],["Settings",open_settings,"Picture, sound, controls and camera."],["Quit",game.quit_game,"Leave the game."]]:
+	for v in [["Host match",host_menu,"Open a room for 2 to 16 friends."],["Join match",join_menu,"Enter a friend's room code, or look on your own network."],["Loadouts",open_loadout,"Pick the suit, rifle and attachments you start with."],["Map",open_maps,"See the field in summer and in snow."],["How to play",open_help,"The hunt, your tools and the keys, on one page."],["Settings",open_settings,"Picture, sound, controls and camera."],["Quit",game.quit_game,"Leave the game."]]:
 		var b:=entry(list,v[0],v[1],false,34,48)
 		b.mouse_entered.connect(func():about.text=v[2])
 		b.mouse_exited.connect(func():about.text="")
@@ -756,9 +756,11 @@ func settings()->void:
 	btn(line,"Cancel",cancel_settings)
 	btn(line,"Restore defaults",func():
 		var before=cfg.kit()
+		var builds:=range(3).map(func(i):return cfg.kit(i)[3])
 		var nick=cfg.values.name
 		cfg.values=P.DEFAULT.duplicate()
 		cfg.values.name=nick;cfg.values.suit=before[0];cfg.values.gun=before[1];cfg.values.wrap=before[2]
+		for i in 3:cfg.values["build%d"%i]=builds[i]
 		cfg.keys=P.BINDINGS.duplicate();cfg.keys_apply()
 		settings())
 	btn(line,"Apply",accept_settings,true)
@@ -815,59 +817,114 @@ func return_page()->void:
 func open_loadout()->void:
 	from_page=origin()
 	preview_gear=cfg.kit()
-	rotary=false
+	loadout()
+# Everything picked here is kept at once. It is what you start the next match with,
+# and in an open room the others see it straight away.
+func equip()->void:
+	game.choose(preview_gear)
 	loadout()
 func loadout()->void:
 	panel("loadout",false)
 	var view:=TextureRect.new()
 	view.texture=game.stage.get_texture();view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;view.mouse_filter=MOUSE_FILTER_IGNORE
 	add_child(view);view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	top_bar("loadout","" if from_page=="home" else "Loadout")
-	var c:=side_stack(430,8)
+	top_bar("loadout","" if from_page=="home" else "Loadouts")
+	var c:=side_stack(452,7)
+	var tabs:=row(c,6)
+	for pair in [["Suit",false],["Rifle and attachments",true]]:
+		var on:bool=rotary==pair[1]
+		var b:=btn(tabs,pair[0],func():rotary=pair[1];loadout(),false,42)
+		b.size_flags_stretch_ratio=1.75 if pair[1] else 1.
+		fill(b)
+		paint(b,{"normal":Look.box(Color(ACCENT,.12) if on else Color(1,1,1,.045),14,ACCENT,0,3 if on else 0),"hover":Look.box(Color(1,1,1,.13),14,ACCENT,0,3 if on else 0)},{"normal":TEXT if on else DIM})
+	space(c,4)
+	if rotary:rifle_page(c)
+	else:suit_page(c)
+	var a:=actions()
+	btn(a,"Done",return_page,true)
+	var kept:=fill(caption(a,"Saved. You start every match like this."));kept.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	var tip:=caption(a,"Drag to rotate");tip.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	game.preview(preview_gear,rotary)
+
+func suit_page(c:Control)->void:
 	caption(c,"Ghillie suit   ·   "+("Strand" if K.strand(preview_gear[0]) else "Leaf"))
 	text(c,K.NAMES[preview_gear[0]].to_upper(),38,TEXT,Look.BOLD)
 	# Leaf suits fill the first grid and strand suits the second.
 	var grids:=[]
 	for j in 2:
 		var grid:=GridContainer.new();grid.columns=8
-		grid.add_theme_constant_override("h_separation",5);grid.add_theme_constant_override("v_separation",5)
+		grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",6)
 		c.add_child(grid);grids.append(grid)
+		if j==0:space(c,2)
 	for i in K.ORDER:
 		var b:=Swatch.new()
 		b.setup(i,preview_gear[0]==i)
-		b.custom_minimum_size=Vector2(49,44)
+		b.custom_minimum_size=Vector2(51,50)
 		b.tooltip_text=K.NAMES[i]
 		b.pressed.connect(func():
 			game.sound.ui("click")
 			preview_suit(i))
 		grids[int(K.strand(i))].add_child(b)
 	space(c,8)
-	caption(c,"Rifle")
-	for i in K.rifles.size():
-		entry(c,str(K.rifles[i].title).split("  ")[0],func():preview_gear[1]=i;loadout(),preview_gear[1]==i,24,43)
-	space(c,2)
-	var w=K.rifles[preview_gear[1]]
-	for stat in [["Rounds",str(w.capacity),w.capacity/10.],["Bolt","%.2f s"%w.cycle,.62/w.cycle],["Reload","%.1f s"%w.reload_time,1.6/w.reload_time],["Bullet speed","%d m/s"%w.speed,w.speed/420.]]:
-		var line:=row(c,10)
-		var l:=caption(line,stat[0]);l.custom_minimum_size.x=112
-		var bar:=ProgressBar.new();bar.show_percentage=false;bar.max_value=1;bar.step=.001
-		bar.value=clampf(stat[2],0,1);bar.custom_minimum_size.y=3;bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-		line.add_child(fill(bar))
-		var n:=text(line,stat[1],16,TEXT,Look.small_digits)
-		n.custom_minimum_size.x=74;n.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	wrap_row(c)
 	space(c,6)
+	caption(c,"Rifle")
+	for i in K.rifles.size():rifle_entry(c,i)
+
+func wrap_row(c:Control)->void:
 	caption(c,"Rifle wrap")
-	pick(c,["Match suit"]+K.ORDER.map(func(i):return K.NAMES[i]),K.ORDER.find(preview_gear[2])+1,func(i):preview_gear[2]=K.ORDER[i-1] if i>0 else -1;loadout(),430)
-	var a:=actions()
-	btn(a,"Back",return_page)
-	btn(a,"Equip",func():
-		game.choose(preview_gear)
-		return_page(),true)
-	fill(text(a,"",10))
-	var tip:=caption(a,"Drag to rotate");tip.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	btn(a,"View hunter" if rotary else "View rifle",func():rotary=!rotary;loadout())
-	game.preview(preview_gear,rotary)
-func preview_suit(i:int)->void:preview_gear[0]=i;preview_gear[2]=-1;loadout()
+	var list:=[-1,-2]+K.ORDER
+	pick(c,["Match suit","No wrap"]+K.ORDER.map(func(i):return K.NAMES[i]),maxi(0,list.find(preview_gear[2])),func(i):preview_gear[2]=list[i];equip(),452)
+
+func rifle_entry(c:Control,i:int)->void:
+	var b:=entry(c,str(K.rifles[i].title).split("  ")[0],func():preview_rifle(i),preview_gear[1]==i,24,38 if rotary else 43)
+	var model:=text(b,FieldRifle.PATTERN[i],15,DIM)
+	model.set_anchors_and_offsets_preset(PRESET_FULL_RECT);model.offset_left=104
+	model.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;model.mouse_filter=MOUSE_FILTER_IGNORE
+
+# The slot whose part is explained under the list.
+var slot:int=0
+func rifle_page(c:Control)->void:
+	for i in K.rifles.size():rifle_entry(c,i)
+	space(c,3)
+	var build:int=preview_gear[3]
+	for j in Parts.SLOTS.size():
+		var line:=row(c,10)
+		var l:=caption(line,Parts.SLOTS[j],ACCENT if Parts.at(build,j) else DIM)
+		l.custom_minimum_size.x=92;l.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		var b:=pick(line,Parts.NAMES[j],Parts.at(build,j),func(i):slot=j;fit_part(j,i),350)
+		b.tooltip_text=Parts.TELL[j][Parts.at(build,j)]
+		controls[Parts.SLOTS[j]]=b
+	var about_part:=flow(text(c,Parts.TELL[slot][Parts.at(build,slot)],15,DIM))
+	about_part.custom_minimum_size=Vector2(452,42)
+	# Each bar shows this rifle, with a notch where it stands with nothing fitted.
+	var bars:=VBoxContainer.new();bars.add_theme_constant_override("separation",3);c.add_child(bars)
+	var w=K.rifle(preview_gear[1],build)
+	var bare=K.rifles[preview_gear[1]]
+	for stat in [
+		["Rounds","%d"%w.capacity,w.capacity/12.,bare.capacity/12.],
+		["Bullet speed","%d m/s"%roundi(w.speed),w.speed/460.,bare.speed/460.],
+		["Kick","%d%%"%roundi(w.kick/.052*100.),w.kick/.085,bare.kick/.085],
+		["Time to aim","%.2f s"%w.aim_time,w.aim_time/.34,bare.aim_time/.34],
+		["Sway standing","%d%%"%roundi(w.sway*100.),w.sway/1.3,bare.sway/1.3],
+		["Sway rested","%d%%"%roundi(w.sway*w.rested_sway*100.),w.sway*w.rested_sway/1.3,1./1.3],
+		["Reload","%.1f s"%w.reload_time,w.reload_time/3.2,bare.reload_time/3.2],
+		["Scares deer","%d m"%roundi(w.noise),w.noise/100.,bare.noise/100.]]:
+		var line:=row(bars,10)
+		var l:=caption(line,stat[0]);l.custom_minimum_size.x=112
+		var bar:=Control.new();bar.custom_minimum_size.y=12;bar.mouse_filter=MOUSE_FILTER_IGNORE
+		bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+		line.add_child(fill(bar))
+		bar.draw.connect(func():
+			bar.draw_rect(Rect2(0,5,bar.size.x,3),Look.FAINT)
+			bar.draw_rect(Rect2(0,5,bar.size.x*clampf(stat[2],0.,1.),3),ACCENT)
+			bar.draw_rect(Rect2(bar.size.x*clampf(stat[3],0.,1.)-1,1,2,11),TEXT))
+		var n:=text(line,stat[1],16,TEXT if is_equal_approx(stat[2],stat[3]) else ACCENT,Look.small_digits)
+		n.custom_minimum_size.x=74;n.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+func fit_part(j:int,i:int)->void:preview_gear[3]=Parts.with(preview_gear[3],j,i);equip()
+func preview_rifle(i:int)->void:
+	preview_gear[1]=i;preview_gear[3]=cfg.kit(i)[3];equip()
+func preview_suit(i:int)->void:preview_gear[0]=i;preview_gear[2]=-1;equip()
 
 func lobby()->void:
 	panel("lobby",false)
@@ -893,7 +950,7 @@ func lobby()->void:
 	note.add_theme_color_override("font_color",DIM)
 	var a:=actions()
 	btn(a,"Leave",leave_match)
-	btn(a,"Loadout",open_loadout)
+	btn(a,"Loadouts",open_loadout)
 	if s.is_host:btn(a,"Match rules",edit_rules)
 	if R.teamed(s.rules):btn(a,"Switch team",func():s.ready_up(3-s.people[s.local_id].team,s.people[s.local_id].ready))
 	if s.warm:
@@ -959,7 +1016,7 @@ func pause_menu()->void:
 	space(c,14)
 	entry(c,"Resume",resume)
 	if s.warm:entry(c,"Lobby",lobby)
-	entry(c,"Loadout",open_loadout)
+	entry(c,"Loadouts",open_loadout)
 	entry(c,"How to play",open_help)
 	entry(c,"Settings",open_settings)
 	if s.is_host and !s.warm:entry(c,"Return everyone to lobby",s.back_lobby)

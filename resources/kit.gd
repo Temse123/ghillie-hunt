@@ -37,12 +37,24 @@ const CLOTH=[
 	["161615","232221","323130","444341","292928"],
 	["303130","434443","575959","6c6e6e","4c4e4d"]]
 static var rifles:Array=[Rifle.new(0),Rifle.new(1),Rifle.new(2)]
+# A rifle with the given parts on it. `rifles` are the same three without any.
+static var fitted:Dictionary={}
+static func rifle(gun:int,build:int=0)->FieldRifle:
+	if build==0:return rifles[gun]
+	var key:=build*4+gun
+	if !fitted.has(key):fitted[key]=Rifle.new(gun,build)
+	return fitted[key]
+# The number a rifle carries instead of a suit when nothing is wrapped round it.
+const BARE=250
+# A kit is suit, rifle, wrap and what is fitted. Three numbers mean nothing is.
+static func full(gear:Array)->Array:return gear.slice(0,3)+[gear[3] if gear.size()>3 else 0]
+static func wrapped(suit:int,wrap:int)->int:return suit if wrap==-1 else BARE if wrap==-2 else wrap
 static func tint(i:int,j:int)->Color:
 	return Color(CLOTH[clampi(i,0,CLOTH.size()-1)][j%5])
 static func limit(i:int)->int:
 	return clampi(i,0,NAMES.size()-1)
 static func strand(i:int)->bool:return i>=STRANDS and i<LEAVES
-static func plain(i:int)->bool:return i>=PLAIN
+static func plain(i:int)->bool:return i>=PLAIN and i<BARE
 # The suit whose pattern of leaves or yarn this one is cut from.
 static func cut(i:int)->int:return i if i<PLAIN else PLAIN-1 if strand(i) else 0
 # A part in the suit's own colours. Light and dark details stay apart, and

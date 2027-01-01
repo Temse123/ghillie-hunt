@@ -54,7 +54,7 @@ func wind()->void:
 	for gun in 3:
 		for m in [50.,100.,200.]:
 			var t:float=m/K.rifles[gun].speed
-			print("rifle ",gun," at ",m," m: time ",snappedf(t,.001)," drop ",snappedf(-Flight.pull(gun,r).y*t*t*.5,.001)," m, drift per m/s ",snappedf(Flight.DRIFT[gun]*t*t*.5,.001),", light 1.5 m/s ",snappedf(Flight.DRIFT[gun]*t*t*.75,.001),", light gust 3 ",snappedf(Flight.DRIFT[gun]*t*t*1.5,.001),", full 4.2 ",snappedf(Flight.DRIFT[gun]*t*t*2.1,.001),", full gust 8 ",snappedf(Flight.DRIFT[gun]*t*t*4.,.001))
+			print("rifle ",gun," at ",m," m: time ",snappedf(t,.001)," drop ",snappedf(-Flight.pull(gun,r).y*t*t*.5,.001)," m, drift per m/s ",snappedf(K.rifles[gun].drift*t*t*.5,.001),", light 1.5 m/s ",snappedf(K.rifles[gun].drift*t*t*.75,.001),", light gust 3 ",snappedf(K.rifles[gun].drift*t*t*1.5,.001),", full 4.2 ",snappedf(K.rifles[gun].drift*t*t*2.1,.001),", full gust 8 ",snappedf(K.rifles[gun].drift*t*t*4.,.001))
 
 func zero()->void:
 	var r:=R.DEFAULT.duplicate()
@@ -151,7 +151,7 @@ func body()->void:
 	check(!p.glass and p.aiming,"never both at once")
 	hold_still(p,20,H.GLASS)
 	var a:PackedFloat32Array=p.packet()
-	check(a.size()==39 and a[33]==p.posture and a[34]==1. and is_equal_approx(a[35],p.brace) and is_equal_approx(a[36],p.heart),"the packet ends with glass, brace, heart and optic after posture")
+	check(a.size()==41 and a[33]==p.posture and a[34]==1. and is_equal_approx(a[35],p.brace) and is_equal_approx(a[36],p.heart),"the packet ends with glass, brace, heart and optic after posture")
 	var q=Pawn.instantiate();root.add_child(q);q.reconcile(a,false,R.DEFAULT)
 	check(q.glass and q.heart==a[36] and q.brace==a[35],"and is read back")
 	# A guest that predicts and one that is corrected stay the same.

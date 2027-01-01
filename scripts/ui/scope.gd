@@ -105,7 +105,7 @@ func facts(on,p,c:Vector2,rad:float,k:float)->void:
 	var seen:Dictionary=game.glass.reading
 	if !seen.is_empty():
 		var a:=clampf((game.glass.KEEP-seen.age)*.5,0.,1.)
-		var hold:=Shots.hold(p.gun,game.session.rules,p.zero,seen.metres)
+		var hold:=Shots.hold(p.gun,game.session.rules,p.zero,seen.metres,p.build)
 		on.ink(corner-Vector2(0,48*k),"RANGE %d m"%roundi(seen.metres),int(17*k),Color(Look.TEXT,a),Look.small_digits)
 		on.ink(corner-Vector2(0,26*k),"HOLD %s%.1f"%["+" if hold>=0. else "−",absf(hold)],int(17*k),Color(Look.ACCENT,a),Look.small_digits)
 	breeze(on,c+Vector2(.84,-.76)*rad,k)

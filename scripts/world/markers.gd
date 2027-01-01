@@ -73,7 +73,8 @@ func burst(pos:Vector3,direction:Vector3)->void:
 
 func trace(info:Array)->void:
 	if !session.rules.tracers:return
-	var w=K.rifles[info[1]]
+	var build:int=info[6] if info.size()>6 else 0
+	var w=K.rifle(info[1],build)
 	var line:=BoxMesh.new()
 	line.size=Vector3(.016,.016,3.4)
 	var m:=StandardMaterial3D.new()
@@ -84,7 +85,7 @@ func trace(info:Array)->void:
 	ob.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ob.look_at(info[2]+info[3])
 	ob.visible=false
-	tracers[info[4]]={"node":ob,"from":info[2],"age":0.,"vel":info[3]*w.speed*session.rules.speed,"force":Shots.pull(info[1],session.rules,info[5] if info.size()>5 else Vector3.ZERO),"ttl":w.life}
+	tracers[info[4]]={"node":ob,"from":info[2],"age":0.,"vel":info[3]*w.speed*session.rules.speed,"force":Shots.pull(info[1],session.rules,info[5] if info.size()>5 else Vector3.ZERO,build),"ttl":w.life}
 func end_trace(id:int)->void:
 	if tracers.has(id):
 		tracers[id].node.queue_free()

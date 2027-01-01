@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.3
+# Ghillie Hunt 1.4
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,18 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.3**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.3.exe) | The newest version. Everyone in a match needs the same one. |
+| [**1.4**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.4.exe) | The newest version. Everyone in a match needs the same one. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## Real rifles, attachments and loadouts   ·   1.4
+
+- **New rifles.** The Alder is modelled on the M24A2, the Merlin on the Barrett MRAD and the Cairn on the AWM, with their own stocks, actions, bolts, magazines, rails and muzzles. Steel, aluminium, polymer and rubber each look different and carry dust and wear. With nothing fitted they shoot as they did in 1.3.
+- **Full ghillie wraps.** Burlap and foliage now cover each rifle from the butt to the muzzle and around the scope. Only the glass, scope dials, bolt, trigger, magazine and open muzzle brakes stay clear. **No wrap** shows the bare rifle.
+- **Attachments** in five places, two choices each: suppressor or heavy brake, short or long barrel, 2–8× or 6–20× scope, bipod or hand stop, extended or quick-pull magazine. They change bullet speed, drop and drift, kick, sway, time to aim, reload, rounds and how far a shot carries. Each rifle keeps its own set.
+- **Loadouts** in the main menu is where you choose your suit, wrap, rifle and attachments. Every pick is saved at once, and you start the match with it.
+- **Everyone needs 1.4.** Older versions cannot join a 1.4 room, or the other way round. The game says so.
 
 ## Keep the hunt moving   ·   1.3
 
@@ -302,7 +310,7 @@ ENet traffic here is unencrypted, and the password is only a room access check. 
 | Lobby panel and ready, in warm-up | L and Y |
 | Match menu, performance overlay, fullscreen | Escape, F3, F11 |
 
-In **Loadout**, drag on the right to rotate the character or inspect the rifle. Equip a matching wrap or choose a different suit pattern. Server rules can limit changes to spawn or require seven seconds out of combat. A forced rifle rule overrides the saved choice during that match.
+In **Loadouts**, drag on the right to rotate the character or inspect the rifle. Equip a matching wrap or choose a different suit pattern. Server rules can limit changes to spawn or require seven seconds out of combat. A forced rifle rule overrides the saved choice during that match.
 
 ## Winning
 

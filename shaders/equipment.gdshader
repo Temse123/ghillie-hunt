@@ -62,7 +62,7 @@ void fragment(){
   metal=.85;spec=.27;rough=.135;
   CLEARCOAT=.11; CLEARCOAT_ROUGHNESS=.17;
   EMISSION=vec3(.005,.009,.008)*(.12+rim);
-  if(p.z<-.6){
+  if(p.z<-.5){
    float edge=length(p.xy)/max(.001,COLOR.r*.101);
    float iris=1.-smoothstep(.76,.99,edge);
    albedo*=iris;
@@ -143,6 +143,14 @@ void fragment(){
   if(leather)albedo*=mix(vec3(1.10,1.,.87),vec3(1.),clean);
   bump=(texture(steel_n,st).rg*2.-1.)*(leather?.23:.098);
   rough=(shell?.43:(leather?.60:.71))+.14*stipple;
+  if(shell){
+   // Field dust in the hollows and a polish where hands and slings rub.
+   float grime=texture(steel_arm,uv*1.3+.31).g-.5;
+   float fleck=texture(steel_arm,uv*6.1).r-.5;
+   float worn=clamp(length(fwidth(object_normal))*.5,0.,1.);
+   albedo*=1.+grime*.34+fleck*.16+worn*.22;
+   rough+=grime*.16-worn*.08;
+  }
   spec=shell?.37:.24;ao=.76+.24*detail.r;
  }else{
   bool strip=tag<.24;

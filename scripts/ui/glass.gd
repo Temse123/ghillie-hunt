@@ -141,7 +141,7 @@ func picture(p,k:float)->void:
 	if !reading.is_empty():words="%d m"%roundi(reading.metres)
 	ink(low,words,int(34*k),Color(1.,.42,.32),Look.digits)
 	if !reading.is_empty():
-		var hold:=Scope.Shots.hold(p.gun,game.session.rules,p.zero,reading.metres)
+		var hold:=Scope.Shots.hold(p.gun,game.session.rules,p.zero,reading.metres,p.build)
 		ink(low+Vector2(0,24*k),"ZERO %d    HOLD %s%.1f MIL"%[p.zero,"+" if hold>=0. else "−",absf(hold)],int(16*k),Look.TEXT,Look.small_digits)
 	var hint:=low+Vector2(0,48*k)
 	ink(hint,"%s  RANGE      %s  MARK"%[game.cfg.key_title("fire").to_upper(),game.cfg.key_title("mark").to_upper()],int(14*k),Color(Look.TEXT,.8),Look.HEAD)

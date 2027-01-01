@@ -267,20 +267,23 @@ func on_menu(kind:String)->void:
 
 func preview(gear:Array,rifle:bool)->void:
 	var skin:int=gear[0]
-	var wrap:int=skin if gear[2]<0 else gear[2]
+	gear=K.full(gear)
+	var wrap:int=K.wrapped(skin,gear[2])
 	if rifle!=display_gun:heading=0.0
 	display_gear=gear.duplicate()
 	display_gun=rifle
 	preview_gun.visible=rifle;preview_body.visible=!rifle
 	if rifle:
-		preview_gun.setup(gear[1],wrap)
+		preview_gun.setup(gear[1],wrap,-1,-1,gear[3])
 		preview_gun.rotation.y=PI*.5
 		preview_gun.position.x=(-preview_gun.muzzle.z-.38)*.5
-	else:preview_body.setup(skin,gear[1],wrap)
+	else:preview_body.setup(skin,gear[1],wrap,gear[3])
 
 func choose(gear:Array)->void:
 	if !session.gear_ok(gear):return
+	gear=K.full(gear)
 	cfg.values.suit=gear[0];cfg.values.gun=gear[1];cfg.values.wrap=gear[2]
+	cfg.values["build%d"%gear[1]]=gear[3]
 	if !probing:cfg.save()
 	if session.active:session.outfit(gear)
 
@@ -321,7 +324,7 @@ func showroom()->void:
 		studio.rotation=Vector3(0,PI-.51+heading,0)
 		preview_body.pose(get_process_delta_time(),0,0,-.21,false,false,true,0)
 
-func magnification()->int:return cam.LEVELS[cam.zoom]
+func magnification()->int:return cam.powers[cam.zoom]
 func watched():
 	var me=session.me()
 	if !me or !me.out:return me
@@ -451,7 +454,7 @@ func _input(e:InputEvent)->void:
 	if e.is_action_pressed("zoom_out"):cam.zoom=maxi(0,cam.zoom-1)
 	for i in 3:
 		if e.is_action_pressed("rifle_"+str(i+1)):
-			var kit:Array=cfg.kit();kit[1]=i;choose(kit)
+			choose(cfg.kit(i))
 
 func ready_toggle()->void:
 	var mine=session.people.get(session.local_id)
@@ -465,8 +468,11 @@ func _physics_process(_dt:float)->void:
 		controlled_life=p.life
 		cam.reset(p)
 		stance=0;toggled=false;glasses=false
-	if cam.zoom!=told_optic:
-		told_optic=cam.zoom;p.optic=cam.zoom;session.tune(cam.zoom)
+	# Others see a flash by how far the scope is turned up, whichever it is.
+	var power:int=p.arm().powers[cam.zoom]
+	var turned:=0 if power<7 else 1 if power<11 else 2
+	if turned!=told_optic:
+		told_optic=turned;p.optic=turned;session.tune(turned)
 	var wish:=Vector2.ZERO
 	var keys:=0
 	cam.ads=false
@@ -517,6 +523,7 @@ func event(kind:String,a:Array)->void:
 	var p=session.players.get(a[0]) if kind in ["shot","predicted","reload"] else null
 	match kind:
 		"shot","predicted":
+			var fitted:int=a[6] if a.size()>6 else 0
 			if kind=="shot":
 				markers.trace(a)
 				tells.shot(a)
@@ -525,9 +532,9 @@ func event(kind:String,a:Array)->void:
 				if kind=="shot" and !session.is_host and shot_pending>0:
 					shot_pending=0;return
 				if kind=="predicted":shot_pending=.72
-				cam.fire(a[1])
+				cam.fire(a[1],fitted,p.brace)
 			if p and is_instance_valid(p.mesh_body):p.mesh_body.gun_view.fire()
-			sound.shot(a[2],a[3],cam.position,a[1],p==session.me(),K.rifles[a[1]].speed*session.rules.speed,cam.get_world_3d().direct_space_state)
+			sound.shot(a[2],a[3],cam.position,a[1],p==session.me(),K.rifle(a[1],fitted).speed*session.rules.speed,cam.get_world_3d().direct_space_state)
 		"stone":
 			tells.throw_stone(a)
 			whisper("stone_throw",a[1],-8.)
@@ -582,7 +589,7 @@ func pose_players(dt:float,actor)->void:
 			markers.add_child(p.mesh_body)
 			p.mesh_body.wearer=p
 		var model=p.mesh_body
-		if model.style!=p.suit or model.gun_view.model!=p.gun or model.gun_view.wrap!=p.wrap:model.setup(p.suit,p.gun,p.wrap)
+		if model.style!=p.suit or model.gun_view.model!=p.gun or model.gun_view.wrap!=p.wrap or model.gun_view.build!=p.build:model.setup(p.suit,p.gun,p.wrap,p.build)
 		model.visible=p.alive() and p.life>0 and (p!=actor or (p!=mine or cfg.values.view==1) and cam.aim<.49 and cam.chase_distance>.54)
 		model.position=p.visual
 		if p==mine and actor==mine:
@@ -592,7 +599,7 @@ func pose_players(dt:float,actor)->void:
 		if !model.visible and (p!=mine or !p.alive()):continue
 		var moving:=Vector2(p.velocity.x,p.velocity.z).length()
 		var travel:Vector3=model.basis.transposed()*p.velocity
-		model.pose(dt,p.posture,moving,p.elevation,p.air,p.sliding>0,p.aiming,0 if p.reload<=0 else 1-p.reload/K.rifles[p.gun].reload_time,travel)
+		model.pose(dt,p.posture,moving,p.elevation,p.air,p.sliding>0,p.aiming,0 if p.reload<=0 else 1-p.reload/p.arm().reload_time,travel)
 
 # The last ten seconds tick, and the end of a match has its own sound.
 func call_match()->void:

@@ -20,6 +20,8 @@ var team:int=0
 @export var suit:int=0
 @export var wrap:int=0
 @export var gun:int=0
+# What is fitted to the rifle, as in parts.gd.
+var build:int=0
 var life:int=0
 var hp:int=1
 var score:int=0
@@ -137,12 +139,13 @@ func _ready()->void:
 	ceiling.shape=clearance
 	ceiling.collision_mask=1
 
+func arm()->FieldRifle:return Gear.rifle(gun,build)
 func alive()->bool:
 	return hp>0 and !out
 
 func full_hp(r:Dictionary)->int:return r.infect_hp if r.mode==4 and team==2 else 1
 func full(r:Dictionary)->int:
-	return r.mag if r.mag>0 else Gear.rifles[gun].capacity
+	return r.mag if r.mag>0 else arm().capacity
 
 func set_stance(next:int,check:bool=true)->void:
 	if stance==next:return
@@ -291,7 +294,7 @@ func move(cmd:PackedFloat32Array,r:Dictionary)->void:
 	surface=underfoot(r)
 	var hold:float=GROUND[surface][0]
 	var climb:=sin(slope)
-	var goal:float=(RUN if running else between(PACE,posture))*GROUND[surface][1]*(1.-(.85 if climb>0. else .25)*climb)*(.54 if aiming else .62 if glass else 1.0)*Gear.rifles[gun].weight
+	var goal:float=(RUN if running else between(PACE,posture))*GROUND[surface][1]*(1.-(.85 if climb>0. else .25)*climb)*(.54 if aiming else .62 if glass else 1.0)*arm().weight
 	if team==2 and r.mode==4:goal*=r.infect_speed
 	if sliding>0:
 		# Momentum alone: friction eats it, a slope adds or takes some, and it never
@@ -350,7 +353,7 @@ func predict(cmd:PackedFloat32Array,r:Dictionary)->void:
 	move(cmd,r)
 
 func packet()->PackedFloat32Array:
-	return PackedFloat32Array([life&0xffff,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture,int(glass),brace,heart,optic,slope])
+	return PackedFloat32Array([life&0xffff,command,position.x,position.y,position.z,velocity.x,velocity.y,velocity.z,yaw,pitch,stance,sliding,slide_lock,int(air),int(running),int(aiming),energy,breath,int(last_jump),hp,respawn,protection,magazine,bolt,reload,score,falls,team,int(out),danger,gun,suit,wrap,posture,int(glass),brace,heart,optic,slope,lag,build])
 
 func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 	var fresh:=life&0xffff!=int(a[0])
@@ -370,7 +373,7 @@ func reconcile(a:PackedFloat32Array,own:bool,r:Dictionary)->void:
 	energy=a[16];breath=a[17];last_jump=bool(a[18])
 	hp=int(a[19]);respawn=a[20];protection=a[21];magazine=int(a[22]);bolt=a[23];reload=a[24]
 	score=int(a[25]);falls=int(a[26]);team=int(a[27]);out=bool(a[28]);danger=a[29]
-	gun=int(a[30]);suit=int(a[31]);wrap=int(a[32])
+	gun=int(a[30]);build=int(a[40]);suit=int(a[31]);wrap=int(a[32])
 	glass=bool(a[34]);brace=a[35];heart=a[36]
 	slope=a[38]
 	if !own:

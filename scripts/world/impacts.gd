@@ -199,11 +199,13 @@ func muzzle(a:Array)->void:
 	rng.seed=hash(a[4])+7
 	var gust:Vector3=a[5] if a.size()>5 else Vector3.ZERO
 	var snow:=snowy(from)
-	var share:=1.-smoothstep(.45,.8,low)
+	# A suppressor lets less gas out at the ground, a brake blows it to the sides.
+	var gas:float=preload("res://resources/kit.gd").rifle(a[1],a[6] if a.size()>6 else 0).dust
+	var share:=(1.-smoothstep(.45,.8,low))*minf(1.5,gas)
 	var tone:=Color(POWDER,.40) if snow else Color(DUST,.60)
 	tone.a*=.55+.45*share
 	var side:=line.cross(Vector3.UP).normalized()
-	for i in 20:
+	for i in clampi(roundi(20*gas),6,34):
 		# It leaves in a fan along the ground, wider and slower to both sides.
 		var fan:=rng.randf_range(-1.,1.)
 		var ahead:=rng.randf_range(.7,2.6)

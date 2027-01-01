@@ -40,7 +40,7 @@ var active:bool=false
 var stage:String="home"
 var passcode:String=""
 var username:String=""
-var kit:Array=[0,0,-1]
+var kit:Array=[0,0,-1,0]
 var address:String=""
 var port:int=PORT
 var net:ENetMultiplayerPeer
@@ -122,7 +122,7 @@ func make_pawn(data:Array)->Node:
 	var p=Pawn.instantiate()
 	p.pid=data[0];p.callsign=data[1];p.name="Hunter"+str(p.pid)
 	p.collision_layer=0
-	p.suit=data[2];p.gun=data[3];p.wrap=data[4]
+	p.suit=data[2];p.gun=data[3];p.wrap=data[4];p.build=data[5]
 	players[p.pid]=p
 	return p
 
@@ -230,18 +230,18 @@ func retry()->void:
 
 func handshake()->void:
 	local_id=multiplayer.get_unique_id()
-	hello.rpc_id(1,username,passcode,kit+[R.NET_REV,token])
+	hello.rpc_id(1,username,passcode,K.full(kit)+[R.NET_REV,token])
 
 @rpc("any_peer","call_remote","reliable")
 func hello(nick:String,code:String,gear:Array)->void:
 	if !is_host:return
 	var id:=multiplayer.get_remote_sender_id()
 	if people.has(id):return
-	if gear.size()!=5 or gear[3] is not int or gear[3]!=R.NET_REV or gear[4] is not String or gear[4].length()!=24:
+	if gear.size()!=6 or gear[4] is not int or gear[4]!=R.NET_REV or gear[5] is not String or gear[5].length()!=24:
 		reject.rpc_id(id,"This room uses a different version of Ghillie Hunt. Get the same version as the host.")
 		return
-	var key:String=gear[4]
-	gear=gear.slice(0,3)
+	var key:String=gear[5]
+	gear=gear.slice(0,4)
 	# Someone whose connection broke may be back before the host noticed.
 	if code==passcode:
 		for old in keys.keys():
@@ -256,9 +256,10 @@ func hello(nick:String,code:String,gear:Array)->void:
 	if stage in ["loading","field"]:begin_level.rpc_id(id,rules,warm,level)
 
 func gear_ok(a:Array)->bool:
-	return a.size()==3 and a[0] is int and a[1] is int and a[2] is int and a[0]>=0 and a[0]<K.NAMES.size() and a[1]>=0 and a[1]<3 and a[2]>=-1 and a[2]<K.NAMES.size()
+	return a.size() in [3,4] and (a.size()==3 or a[3] is int and Parts.valid(a[3])) and a[0] is int and a[1] is int and a[2] is int and a[0]>=0 and a[0]<K.NAMES.size() and a[1]>=0 and a[1]<3 and a[2]>=-2 and a[2]<K.NAMES.size()
 
 func admit(id:int,nick:String,gear:Array)->void:
+	gear=K.full(gear)
 	var clean:=nick.strip_edges().replace("\n"," ").replace("\r"," ").left(16)
 	if clean.is_empty():clean="Scout"
 	var base:=clean
@@ -271,7 +272,7 @@ func admit(id:int,nick:String,gear:Array)->void:
 		side=1 if one*2<=people.size() else 2
 	if rules.mode==4:side=2 if stage=="field" and !warm else 1
 	people[id]={"nick":clean,"ready":id==1 and !rules.get("warmup",false),"team":side,"loaded":false,"kit":gear,"wins":trophies.get(keys.get(id,""),0)}
-	var p=spawner.spawn([id,clean,gear[0],gear[1],gear[0] if gear[2]<0 else gear[2]])
+	var p=spawner.spawn([id,clean,gear[0],gear[1],K.wrapped(gear[0],gear[2]),gear[3]])
 	p.team=0 if warm else side
 	p.last_seen=Time.get_ticks_msec()
 	if stage=="field":p.hp=0;p.out=true
@@ -623,13 +624,14 @@ func free_animals()->void:
 
 func deploy(p)->void:
 	if warm:
-		p.gun=people[p.pid].kit[1]
+		p.gun=people[p.pid].kit[1];p.build=people[p.pid].kit[3]
 		p.deploy(land.spawn_point(0,players),rules)
 		p.protection=2.
 		return
+	p.build=0
 	if rules.mode==4 and p.team==2 and rules.infect_gun>0:p.gun=rules.infect_gun-1
 	elif rules.mode==5 and rules.br_gun>0:p.gun=rules.br_gun-1
-	else:p.gun=people[p.pid].kit[1]
+	else:p.gun=people[p.pid].kit[1];p.build=people[p.pid].kit[3]
 	p.deploy(place(p),rules)
 	if rules.mode==5:p.protection=0
 
@@ -667,10 +669,11 @@ func change(id:int,gear:Array)->void:
 		if id==1:effect.emit("note",["Suit locked by match rules"])
 		else:message.rpc_id(id,"note",["Suit locked by match rules"])
 		return
+	gear=K.full(gear)
 	people[id].kit=gear
-	p.suit=gear[0];p.wrap=p.suit if gear[2]<0 else gear[2]
+	p.suit=gear[0];p.wrap=K.wrapped(gear[0],gear[2])
 	if warm or !(rules.mode==4 and p.team==2 and rules.infect_gun>0 or rules.mode==5 and rules.br_gun>0):
-		p.gun=gear[1]
+		p.gun=gear[1];p.build=gear[3]
 		p.magazine=p.full(rules) if warm else mini(p.magazine,p.full(rules))
 
 func broadcast(kind:String,args:Array)->void:
@@ -694,8 +697,8 @@ func action(input:PackedFloat32Array)->void:
 	else:
 		p.predict(input,rules)
 		if int(input[7])&H.FIRE and !p.glass and p.bolt<=0 and p.reload<=0 and p.magazine>0:
-			p.bolt=K.rifles[p.gun].cycle
-			effect.emit("predicted",[local_id,p.gun,p.eye_pos(),p.shot_dir(input)])
+			p.bolt=p.arm().cycle
+			effect.emit("predicted",[local_id,p.gun,p.eye_pos(),p.shot_dir(input),0,Vector3.ZERO,p.build])
 		last_cmds.append(input)
 		if last_cmds.size()>4:last_cmds.pop_front()
 		commands.rpc_id(1,last_cmds,view_time())
@@ -719,7 +722,7 @@ func commands(cmds:Array,saw:float)->void:
 func step_actor(p,cmd:PackedFloat32Array,saw:float=-1.)->void:
 	p.move(cmd,rules)
 	var bits:=int(cmd[7])
-	var w=K.rifles[p.gun]
+	var w:FieldRifle=p.arm()
 	if (bits&H.LOAD) and p.reload<=0 and p.magazine<p.full(rules):
 		p.reload=w.reload_time
 		broadcast("reload",[p.pid])
@@ -731,8 +734,8 @@ func step_actor(p,cmd:PackedFloat32Array,saw:float=-1.)->void:
 		var line:Vector3=p.shot_dir(cmd)
 		var gust:=Air.at(rules,clock)
 		var shot:=flight.launch(p,land.get_world_3d(),rules,lag,line,gust)
-		land.fauna.noise(p.eye_pos(),75.)
-		broadcast("shot",[p.pid,p.gun,p.eye_pos(),line,shot.id,gust])
+		land.fauna.noise(p.eye_pos(),w.noise)
+		broadcast("shot",[p.pid,p.gun,p.eye_pos(),line,shot.id,gust,p.build])
 	if (bits&H.THROW) and p.throw_wait<=0 and !p.aiming and !p.glass and p.reload<=0:
 		p.throw_wait=Stone.WAIT
 		var cast:Array=Stone.throw_line(p)
@@ -889,7 +892,7 @@ func update(time:float,info:Array,own:PackedFloat32Array,others:PackedByteArray)
 	listen(time)
 	if !info.is_empty():match_state.receive(info)
 	var mine=me()
-	if mine and own.size()==39:mine.reconcile(own,true,rules)
+	if mine and own.size()==41:mine.reconcile(own,true,rules)
 	var all:=Wire.unpack(others)
 	for id in all:
 		if id==local_id or !players.has(id):continue

@@ -10,6 +10,12 @@ var clip:MeshInstance3D
 var muzzle:=Vector3(0,-.093,-1.36)
 var model:int
 var wrap:int
+# What is fitted, and the figures of the rifle with it.
+var build:int
+var arm:FieldRifle=K.rifle(0)
+# The bipod swings down when the rifle rests on something, 0 to 1.
+var legs:MeshInstance3D
+var planted:=0.
 var report_age:float=10
 var barrel:MeshInstance3D
 # How busy the right hand is with the bolt, for the first-person framing.
@@ -44,43 +50,133 @@ const FOREND=[-.189,-.183,-.191]
 const WELL=[-.262,-.296,-.320]
 const KNOB=Vector3(.112,-.047,.012)
 
-# Thin cords carry the same jute and sprigs as the jacket. Leaving the
-# spaces between the turns open preserves the hard surface beneath them.
-static func loop_point(a:float,z:float,y:float,rx:float,ry:float,power:float)->Vector3:
-	var c:=cos(a)
-	var s:=sin(a)
-	return Vector3(rx*signf(c)*pow(absf(c),power),y+ry*signf(s)*pow(absf(s),power),z)
-
 enum Zone { STOCK, ACTION, FORE, BARREL, SCOPE }
+const SPOKES=24
+# The hand, the trigger and the magazine keep their room. Behind, ahead, lowest y.
+const ROOM=[[.012,-.128,-.166],[-.128,-.400,-.192]]
 
-# A station carries a retaining cord, open diamond mesh, close-packed short
-# tufts and a staggered fringe. The porous net lets the finish show through.
-static func tie(f:F,g:G,z:float,y:float,rx:float,ry:float,size:float,zone:int,power:float,pitch:float)->void:
+# How the rifle looks cut through at each of these places, as a ring of points
+# around it with any hollow bridged, the way cloth pulled tight would lie. The
+# scope is left out. It works for whatever is fitted, because it reads the mesh.
+static func sections(body:F,places:Array,style:int)->Array:
+	var cuts:=[]
+	for z in places:cuts.append(PackedVector2Array())
+	var p:=body.positions
+	var step:float=absf(places[1]-places[0])
+	var list:=body.distant if !body.distant.is_empty() else body.indices
+	for i in range(0,list.size(),3):
+		var t:=[p[list[i]],p[list[i+1]],p[list[i+2]]]
+		var hi:=maxf(t[0].z,maxf(t[1].z,t[2].z))
+		var lo:=minf(t[0].z,minf(t[1].z,t[2].z))
+		if minf(t[0].y,minf(t[1].y,t[2].y))>-.060:continue
+		for k in range(maxi(0,ceili((places[0]-hi)/step)),mini(places.size()-1,floori((places[0]-lo)/step))+1):
+			for e in 3:
+				var a:Vector3=t[e];var b:Vector3=t[(e+1)%3]
+				if (a.z>places[k])==(b.z>places[k]):continue
+				var q:=a.lerp(b,(places[k]-a.z)/(b.z-a.z))
+				if q.y<-.060:cuts[k].append(Vector2(q.x,q.y))
+	var rings:=[]
+	for k in places.size():
+		var low:=-1.
+		for room in ROOM:
+			if places[k]<room[0] and places[k]>room[1] and (style or room[0]<0.):low=room[2]
+		var flat:=PackedVector2Array()
+		for q:Vector2 in cuts[k]:flat.append(Vector2(q.x,maxf(q.y,low)))
+		rings.append(tight(flat))
+	return rings
+static func tight(points:PackedVector2Array)->PackedVector2Array:
+	var shell:=Geometry2D.convex_hull(points)
+	var ring:=PackedVector2Array()
+	if shell.size()<4:return ring
+	var top:=-INF;var low:=INF
+	for q in shell:top=maxf(top,q.y);low=minf(low,q.y)
+	var c:=Vector2(0.,(top+low)*.5)
+	for j in SPOKES:
+		var d:=Vector2.from_angle(TAU*j/SPOKES)
+		var far:=.004
+		for i in shell.size()-1:
+			var hit=Geometry2D.segment_intersects_segment(c,c+d,shell[i],shell[i+1])
+			if hit!=null:far=maxf(far,c.distance_to(hit))
+		ring.append(c+d*far)
+	return ring
+
+# Where the bolt, its handle and the port need to stay clear.
+static func clear_of_bolt(q:Vector2,z:float)->bool:
+	return z<-.318 or z>.004 or q.x<-.010 or q.y<-.134
+
+# Burlap pulled tight over the whole length, a little uneven, before anything is
+# tied to it. With it no bare metal or plastic shows between the tufts.
+static func sleeve_over(f:F,g:G,rings:Array,places:Array,zone_scope:bool=false)->void:
+	f.finish=F.CANVAS
+	var start:=f.positions.size()
+	var own:=f.indices.size()
+	for k in rings.size():
+		var ring:PackedVector2Array=rings[k]
+		var c:=Vector2.ZERO
+		for q in ring:c+=q/ring.size()
+		for j in SPOKES:
+			var q:Vector2=ring[j]
+			var out:=(q-c).normalized()
+			var fold:=.0035+.0018*sin(places[k]*71.+j*1.9)+.0012*sin(places[k]*173.-j*2.7)
+			var at:=q+out*fold
+			if !zone_scope and places[k]>-.05 and places[k]<.104:at.y=minf(at.y,-.1215)
+			var patch:=sin(places[k]*19.+j*.55)+.6*sin(places[k]*47.-j*.9+g.skin)
+			f.positions.append(Vector3(at.x,at.y,places[k]))
+			f.normals.append(Vector3(out.x,out.y,0.))
+			var dye:=K.tint(g.skin,1 if patch<-.4 else 2 if patch<.6 else 0)
+			f.colors.append(Color(dye.darkened(.10+.12*maxf(0.,sin(places[k]*71.+j*1.9))),f.finish))
+	for k in rings.size()-1:
+		for j in SPOKES:
+			var n:=(j+1)%SPOKES
+			var mid:Vector2=(rings[k][j]+rings[k][n]+rings[k+1][j]+rings[k+1][n])*.25
+			if !zone_scope and !(clear_of_bolt(mid,places[k]) and clear_of_bolt(mid,places[k+1])):continue
+			var a:=start+k*SPOKES+j
+			var b:=start+k*SPOKES+n
+			var out:=f.normals[a]+f.normals[b]
+			f.face(a,b,a+SPOKES,out);f.face(b,b+SPOKES,a+SPOKES,out)
+	f.distant.append_array(f.indices.slice(own))
+
+# A station carries a retaining cord, close-packed short tufts and a staggered
+# fringe over the burlap.
+static func tie(f:F,g:G,z:float,ring:PackedVector2Array,size:float,zone:int,pitch:float)->void:
 	var first:=g.pos.size()
 	var shade:=K.tint(g.skin,1).lerp(K.tint(g.skin,3),g.rng.randf_range(.13,.62))
-	f.finish=F.CANVAS
-	var axis:=g.rng.randf_range(0.,TAU)
-	var line:=[]
-	for j in 17:
-		var a:=TAU*j/16.
-		line.append(loop_point(a,z+.006*cos(a+axis),y,rx,ry,power))
-	f.sweep(line,[Vector2(.0018,.0022)],shade,2.,5,Vector3.BACK)
 	var optic:=zone==Zone.SCOPE
 	var action:=zone==Zone.ACTION
-	var around:=10 if zone==Zone.BARREL else 13 if optic else 16
+	var c:=Vector2.ZERO
+	var wide:=0.
+	for q in ring:c+=q/ring.size()
+	for q in ring:wide=maxf(wide,q.distance_to(c))
+	f.finish=F.CANVAS
+	for j in SPOKES:
+		var a:Vector2=ring[j];var b:Vector2=ring[(j+1)%SPOKES]
+		if !optic and !clear_of_bolt((a+b)*.5,z):continue
+		if !optic and z>-.05 and z<.104 and maxf(a.y,b.y)>-.123:continue
+		a+=(a-c).normalized()*.0055;b+=(b-c).normalized()*.0055
+		var k:=f.positions.size()
+		for e in 4:
+			var q:Vector2=b if e>1 else a
+			f.positions.append(Vector3(q.x,q.y,z+.005*sin((j+e/2)*.52)+(.0032 if e%2 else -.0032)))
+			f.normals.append(Vector3(q.x-c.x,q.y-c.y,.02 if e%2 else -.02).normalized());f.colors.append(Color(shade.darkened(.12),f.finish))
+		f.face(k,k+1,k+2,f.normals[k]);f.face(k+1,k+3,k+2,f.normals[k])
+	var around:=10 if zone==Zone.BARREL else 13 if optic else 17
 	for j in around:
-		var a:=TAU*(j+g.rng.randf_range(-.28,.28))/around
-		var out:=Vector3(cos(a),sin(a),0.)
+		var a:=SPOKES*(j+g.rng.randf_range(-.28,.28))/around
+		var i0:=posmod(floori(a),SPOKES)
+		var at:Vector2=ring[i0].lerp(ring[(i0+1)%SPOKES],fposmod(a,1.))
+		var flat:=(at-c).normalized()
+		var out:=Vector3(flat.x,flat.y,0.)
 		var tangent:=Vector3(-out.y,out.x,0.)
-		if action and (out.y<-.47 or (z>-.31 and out.x>.34)):continue
-		var root:=loop_point(a,z+.006*cos(a+axis),y,rx,ry,power)
+		if !optic and !clear_of_bolt(at,z):continue
+		# The palms close round these places, so only the burlap lies there.
+		if !optic and out.y<-.47 and z>-.43 and z<.03:continue
+		var root:=Vector3(at.x,at.y,z)+out*.003
 		var scale_len:=size*g.rng.randf_range(.85,1.1)
 		var side:=1. if out.x>0. else -1.
-		if j%2==0:
-			g.strand(14,root+Vector3.BACK*pitch*.53,Vector3.FORWARD*pitch*1.16,tangent*maxf(rx,ry)*.77,out,shade,.18,true)
 		# Swept foliage overlaps adjacent ties along the length of the rifle.
 		var forward:=Vector3.FORWARD if zone!=Zone.STOCK else Vector3.BACK
 		var sweep:=(forward+out*.14+Vector3.DOWN*.27).normalized()
+		if j%2==0:g.strand(14,root+Vector3.BACK*pitch*.53,Vector3.FORWARD*pitch*1.16,tangent*wide*.77,out,shade,.18,true)
 		g.knot(root,out,tangent,sweep,scale_len*.74,true)
 		var loose:=root+Vector3.BACK*g.rng.randf_range(-.37,.37)*pitch
 		var hang:=Vector3.DOWN*.85+out*.20+forward*g.rng.randf_range(.15,.78)
@@ -93,89 +189,122 @@ static func tie(f:F,g:G,z:float,y:float,rx:float,ry:float,size:float,zone:int,po
 			g.sprig(root,out,Vector3.BACK,scale_len*.99,true)
 	for i in range(first,g.pos.size()):
 		var p:=g.pos[i]
-		if optic:
-			p.z=clampf(p.z,-.628,.021)
-		else:
+		if !optic:
 			p.y=minf(p.y,-.052)
-			if action:
-				p.y=maxf(p.y,-.181)
-				if p.z>-.31:p.x=minf(p.x,.034)
-			if zone==Zone.STOCK:p.z=minf(p.z,.371)
+			if p.z>-.05 and p.z<.104 and p.x>-.034 and p.x<.10:p.y=minf(p.y,-.121)
+			if p.z>-.318 and p.z<.004 and p.y>-.134:p.x=minf(p.x,-.012)
+			if p.z>-.43 and p.z<.03:p.y=maxf(p.y,-.205)
+			p.z=minf(p.z,.371)
 		g.pos[i]=p
 
-# Follow the changing cross-section of each stock and handguard, retaining
-# enough overlap for the sparser distance mesh to keep the silhouette.
-static func wrap_span(f:F,g:G,zone:int,start:Vector4,end:Vector4,count:int,length:float,power:float=1.)->void:
-	var pitch:=absf(end.x-start.x)/count
-	for j in count:
-		var section:=start.lerp(end,(j+.5)/count)
-		tie(f,g,section.x,section.y,section.z,section.w,length,zone,power,pitch)
+# The outline of the scope, for the cloth and the ties on it.
+static func around_scope(style:int,build:int,z:float)->PackedVector2Array:
+	var glass:Vector3=Smith.glass(style,build)
+	var t:=glass.x+.001
+	var eye:float=RADIUS[style]
+	var r:=t
+	if z>-.058:r=eye
+	elif z>-.116:r=lerpf(t*1.3,eye*.96,(z+.116)/.058)
+	elif z>-.142:r=t*1.32
+	elif z<-.234 and z>-.336:r=t*1.2
+	elif z<-.404:r=lerpf(t,glass.y,smoothstep(0.,.60,(-.404-z)/(-.404-glass.z)))
+	if absf(z+.198)<.022 or absf(z+.375)<.022:r=maxf(r,t*1.24)
+	var ring:=PackedVector2Array()
+	for j in SPOKES:ring.append(Vector2.from_angle(TAU*j/SPOKES)*r)
+	return ring
 
-static func dress_rifle(f:F,g:G,style:int)->void:
-	match style:
-		0:
-			wrap_span(f,g,Zone.STOCK,Vector4(.352,-.186,.031,.083),Vector4(.015,-.158,.026,.043),7,.119,.78)
-		1:
-			wrap_span(f,g,Zone.STOCK,Vector4(.337,-.181,.023,.085),Vector4(.032,-.148,.021,.035),7,.118,.72)
-		2:
-			wrap_span(f,g,Zone.STOCK,Vector4(.345,-.180,.032,.093),Vector4(.025,-.157,.026,.042),7,.13,.67)
-	var width:float=[.035,.038,.042][style]
-	wrap_span(f,g,Zone.ACTION,Vector4(.023,-.124,width,.056),Vector4(-.399,-.122,width,.055),9,.074,.76)
-	var start:Vector4=[Vector4(-.387,-.127,.036,.063),Vector4(-.387,-.122,.040,.061),Vector4(-.387,-.129,.044,.064)][style]
-	var end:Vector4=[Vector4(-.747,-.118,.028,.053),Vector4(-.78,-.12,.039,.059),Vector4(-.842,-.12,.042,.061)][style]
-	wrap_span(f,g,Zone.FORE,start,end,8,.111,.71)
-	var tube:float=[.019,.023,.030][style]
+static func dress_rifle(f:F,g:G,style:int,build:int)->void:
+	# A bipod or hand stop sticks out through the cloth instead of under it.
+	var body:F=Smith.body(style,Parts.with(build,Parts.SUPPORT,0))
+	var hushed:=Parts.at(build,Parts.MUZZLE)==1
+	# Up to the thread, or over all of a suppressor but its end cap. Brakes stay open.
+	var limit:float=-Smith.length(style,build)+.014 if hushed else Smith.tip(style,build)+.034
+	var places:=[]
+	var n:=ceili((.349-limit)/.021)
+	for k in n+1:places.append(lerpf(.349,limit,k/float(n)))
+	var rings:=sections(body,places,style)
+	for k in rings.size():
+		if rings[k].is_empty():rings[k]=rings[k-1] if k else tight(PackedVector2Array([Vector2(-.02,-.12),Vector2(.02,-.12),Vector2(.02,-.26),Vector2(-.02,-.26)]))
+	sleeve_over(f,g,rings,places)
+	# The grip gets a close binding of its own, thin enough for the hand.
+	var palm:=[]
+	var girth:=[]
+	for j in 9:
+		var t:=.10+j*.108
+		palm.append(Vector3(0,-.148-.137*t,-.137+.052*t+.011*sin(t*PI)))
+		girth.append(Vector2(.0285+.0012*sin(j*2.1),[.0385,.0375,.0400][style]+.0010*sin(j*1.7)))
+	f.finish=F.CANVAS
+	if style:f.sweep(palm,girth,K.tint(g.skin,1).darkened(.12),2.6,20)
+	var fore:float=[-.785,-.802,-.852][style]
+	var z:=.338
+	while z>limit+.004:
+		var zone:=Zone.STOCK if z>.03 else Zone.ACTION if z>-.395 else Zone.FORE if z>fore else Zone.BARREL
+		var pitch:float=[.047,.045,.045,.050][zone]
+		var k:=clampi(roundi((.349-z)/(.349-limit)*n),0,n)
+		tie(f,g,places[k],rings[k],[[.119,.118,.13][style],.078,.111,.118][zone],zone,pitch)
+		z-=pitch
+	for i in g.pos.size():g.pos[i].z=maxf(g.pos[i].z,limit)
+	# The scope wears its own sleeve. It stops short of both lenses, and the dials
+	# stand clear of it.
+	var front:float=Smith.glass(style,build).z+.020
 	var first:=g.pos.size()
-	var limit:float=[-1.255,-1.185,-1.47][style]
-	wrap_span(f,g,Zone.BARREL,Vector4(end.x,Smith.BORE,tube,tube),Vector4(limit,Smith.BORE,tube-.002,tube-.002),[10,9,13][style],.125)
-	for i in range(first,g.pos.size()):g.pos[i].z=maxf(g.pos[i].z,limit)
-	# The ocular, centre tube and bell have different radii. Keep the
-	# windage knobs exposed and stop the wrap before either lens.
-	var front:float=Smith.OBJECTIVE[style]+.002
-	var rear:float=RADIUS[style]+.002
-	var t:float=Smith.TUBE[style]+.003
-	wrap_span(f,g,Zone.SCOPE,Vector4(.009,0.,rear,rear),Vector4(-.109,0.,t*1.27,t*1.27),3,.073)
-	wrap_span(f,g,Zone.SCOPE,Vector4(-.125,0.,t*1.16,t*1.16),Vector4(-.242,0.,t,t),3,.067)
-	wrap_span(f,g,Zone.SCOPE,Vector4(-.328,0.,t,t),Vector4(-.42,0.,t,t),2,.079)
-	wrap_span(f,g,Zone.SCOPE,Vector4(-.42,0.,t,t),Vector4(-.52,0.,front,front),3,.087)
-	wrap_span(f,g,Zone.SCOPE,Vector4(-.52,0.,front,front),Vector4(-.615,0.,front,front),3,.091)
+	places=[];rings=[]
+	n=ceili((.012-front)/.016)
+	for j in n+1:
+		places.append(lerpf(.012,front,j/float(n)));rings.append(around_scope(style,build,places[-1]))
+	sleeve_over(f,g,rings,places,true)
+	z=.004
+	while z>front+.010:
+		if z<-.246 and z>-.324:z-=.018;continue
+		tie(f,g,z,around_scope(style,build,z),.073 if z>-.11 else .068 if z>-.44 else .088,Zone.SCOPE,.036)
+		z-=.036
+	for i in range(first,g.pos.size()):g.pos[i].z=clampf(g.pos[i].z,front-.006,.021)
 
-static func make_model(style:int,skin:int)->Mesh:
-	var key:=style*100+skin
+static func make_model(style:int,skin:int,build:int=0)->Mesh:
+	build=Parts.with(build,Parts.MAGAZINE,0)
+	var key:=(build*4+style)*1000+skin
 	if cache.has(key):return cache[key]
-	var base:F=Smith.body(style)
+	var base:F=Smith.body(style,build)
 	var f:=F.new()
 	f.positions=base.positions.duplicate();f.normals=base.normals.duplicate()
 	f.colors=base.colors.duplicate();f.indices=base.indices.duplicate()
 	f.distant=base.distant.duplicate()
-	f.dye(skin,true)
-	var own:=f.indices.size()
+	if skin>=K.BARE:
+		cache[key]=f.bake(F.fabric())
+		return cache[key]
+	Smith.tint(f,skin)
 	var g:=G.new(skin,style+50)
-	dress_rifle(f,g,style)
-	f.distant.append_array(f.indices.slice(own))
+	dress_rifle(f,g,style,build)
 	cache[key]=g.finish(f.bake(F.fabric(K.plain(skin))))
 	return cache[key]
 
-func setup(i:int,skin:int,sleeve:int=-1,wearer:int=-1)->void:
-	model=i;wrap=skin
-	muzzle.z=-Smith.LENGTH[i]
+func setup(i:int,skin:int,sleeve:int=-1,wearer:int=-1,fitted:int=0)->void:
+	model=i;wrap=skin;build=fitted
+	arm=K.rifle(i,fitted)
+	muzzle.z=-Smith.length(i,fitted)
 	if !barrel:
 		muzzle_light=OmniLight3D.new()
 		muzzle_light.light_color=Color("ffbe62")
 		muzzle_light.omni_range=.93 if sleeve>=0 else 3.4
 		muzzle_light.light_energy=0;muzzle_light.visible=false
 		add_child(muzzle_light)
-		barrel=F.instance(self,make_model(i,skin))
+		barrel=F.instance(self,make_model(i,skin,fitted))
 		bolt=Node3D.new();bolt.position=Vector3(0,-.096,-.125);add_child(bolt)
 		F.instance(bolt,Smith.bolt(i,skin))
-		clip=F.instance(self,Smith.magazine(i,skin),MAGAZINE)
+		clip=F.instance(self,Smith.magazine(i,skin,Parts.at(fitted,Parts.MAGAZINE)),MAGAZINE)
 		casing=F.instance(self,shell());casing.visible=false
-		spent=F.instance(self,Smith.magazine(i,skin),MAGAZINE);spent.visible=false
+		spent=F.instance(self,Smith.magazine(i,skin,Parts.at(fitted,Parts.MAGAZINE)),MAGAZINE);spent.visible=false
 	else:
-		barrel.mesh=make_model(i,skin)
+		barrel.mesh=make_model(i,skin,fitted)
 		bolt.get_child(0).mesh=Smith.bolt(i,skin)
-		clip.mesh=Smith.magazine(i,skin);spent.mesh=clip.mesh
+		clip.mesh=Smith.magazine(i,skin,Parts.at(fitted,Parts.MAGAZINE));spent.mesh=clip.mesh
 	muzzle_light.position=muzzle+Vector3.FORWARD*.04
+	var forked:=Parts.at(fitted,Parts.SUPPORT)==1
+	if forked:
+		if !legs:legs=F.instance(self,Smith.legs(i,skin))
+		else:legs.mesh=Smith.legs(i,skin)
+		legs.position=Smith.PERCH[i]+Vector3.DOWN*.020
+	if legs:legs.visible=forked
 	var suit:=maxi(sleeve,wearer)
 	if suit>=0:
 		for j in 2:
@@ -191,6 +320,7 @@ func setup(i:int,skin:int,sleeve:int=-1,wearer:int=-1)->void:
 			if sleeves.size()<=j:sleeves.append(F.instance(self,arm))
 			else:sleeves[j].mesh=arm
 	for h in hands+sleeves:h.visible=suit>=0
+	if sleeve>=0 and legs:legs.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if sleeve>=0:
 		for obj in [barrel,bolt.get_child(0),clip,casing,spent]+hands+glove_covers+sleeves:obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	animate(0.,0.)
@@ -205,8 +335,8 @@ static func shell()->Mesh:
 
 func fire()->void:
 	report_age=0;pull_age=0.
-	muzzle_light.visible=true
-	muzzle_light.light_energy=3.6
+	muzzle_light.visible=arm.flash>0.
+	muzzle_light.light_energy=3.6*arm.flash
 
 # The finger pulls and nothing happens.
 func dry()->void:pull_age=0.
@@ -364,10 +494,11 @@ func reach(i:int,at:Vector3,turn:Basis,weight:float)->void:
 
 func animate(dt:float,loading:float)->void:
 	report_age+=dt
+	if legs and legs.visible:legs.rotation.x=-1.42*smoothstep(0.,1.,planted)
 	if muzzle_light.visible:
-		muzzle_light.light_energy=3.6*exp(-report_age*61)
+		muzzle_light.light_energy=3.6*arm.flash*exp(-report_age*61)
 		muzzle_light.visible=report_age<.068
-	var beat:=report_age/float(K.rifles[model].cycle)
+	var beat:=report_age/arm.cycle
 	# Reloading straight after a shot keeps the breech open until the new
 	# magazine seats. Do not push an empty bolt forward and cycle it twice.
 	if loading<=0.:open_reload=false
@@ -389,7 +520,7 @@ func animate(dt:float,loading:float)->void:
 	bolt.rotation.z=1.16*stroke_phase.x
 	bolt.position.z=-.125+.137*stroke_phase.y
 	# The spent case leaves the port as the bolt reaches the rear.
-	var flight:=(beat-.18-.62*.375)*float(K.rifles[model].cycle)
+	var flight:=(beat-.18-.62*.375)*arm.cycle
 	casing.visible=flight>0. and flight<.34 and beat<1.
 	if casing.visible:
 		casing.position=Vector3(.03+1.35*flight,-.075+.95*flight-4.6*flight*flight,-.215+.55*flight)
@@ -416,7 +547,7 @@ func animate(dt:float,loading:float)->void:
 
 # It slides down the well, then gravity takes it and it tips over.
 func drop_magazine(loading:float)->void:
-	var since:=(loading-.163)*float(K.rifles[model].reload_time)
+	var since:=(loading-.163)*arm.reload_time
 	spent.visible=open_reload and since>=0. and since<.62 and loading<.6
 	if !spent.visible:return
 	var tip:=maxf(0.,since-.13)

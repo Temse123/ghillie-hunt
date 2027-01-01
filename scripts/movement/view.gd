@@ -9,9 +9,6 @@ const Spring=preload("res://scripts/movement/springs.gd")
 const Hands=preload("res://scripts/combat/hands.gd")
 const GLASS_POWER=8.
 const SCALE=.19
-# How quickly each rifle answers the hands: the handy Alder, the short light Merlin
-# and the long heavy Cairn. Stiffer springs move sooner and settle sooner.
-const HEFT=[1.,1.18,.78]
 # Metres to a step, as the footsteps in sound.gd count them: walk, run, crouch, crawl.
 const STRIDE=[1.62,2.05,1.02,.95]
 # Raising the glasses takes this long. They meet the eyes LIFTED of the way, on the
@@ -53,7 +50,9 @@ var gait:float=0
 var gait_gain:float=0
 var time:float=0
 var scoped:bool=false
-var last_kit:Vector3i=Vector3i(-1,-1,-1)
+var last_kit:Vector4i=Vector4i(-1,-1,-1,-1)
+# The magnifications of the scope that is fitted.
+var powers:Array=LEVELS
 var chase_distance:float=0
 var query:=PhysicsRayQueryParameters3D.new()
 var boom:=PhysicsShapeQueryParameters3D.new()
@@ -129,16 +128,17 @@ func reset(p)->void:
 	for s in [pose_at,pose_turn,drag,punch,twist]:s.snap(Vector3.ZERO)
 	way=0.;foot=0;gait=0.;gait_gain=0.;fall_speed=0.;landings=p.landed
 	calm=1.;wall=0.;probe_wait=0.;last_aim=0.
-	load_clock=0. if p.reload<=0. else clampf(1.-p.reload/K.rifles[p.gun].reload_time,0.,1.)
+	load_clock=0. if p.reload<=0. else clampf(1.-p.reload/p.arm().reload_time,0.,1.)
 	toss_age=10.;last_wait=p.throw_wait;held=p.gun
 	post_was=p.posture;post_now=p.posture;post_tick=Engine.get_physics_frames()
 	stir=0.;ground=clampf(p.posture-1.,0.,1.)
 	height=p.eye_height();stoop.snap(height);eye_shift=Vector3.ZERO
-	weigh(p.gun)
+	weigh(p.arm())
 
 # Heavier rifles lag further behind the hands and take longer to come to rest.
-func weigh(gun:int)->void:
-	var k:float=HEFT[gun]
+# Stiffer springs move sooner and settle sooner.
+func weigh(rifle:FieldRifle)->void:
+	var k:=rifle.heft
 	heading.w=11.*k;tilt.w=12.*k
 	pose_at.w=14.*k;pose_turn.w=13.*k
 	drag.w=12.*k;punch.w=25.*k;twist.w=22.*k
@@ -152,11 +152,12 @@ func turn(diff:Vector2)->void:
 	yaw=wrapf(yaw-diff.x*rate,-PI,PI)
 	pitch=clampf(pitch+diff.y*rate*(1 if v.invert else -1),-1.46,1.46)
 
-func fire(gun:int)->void:
+func fire(gun:int,build:int=0,brace:float=0.)->void:
 	# Up within two frames or so, then a slower settle with no swing past the mark.
-	var climb:float=K.rifles[gun].kick*cfg.values.shake/maxf(1,sqrt(power))
+	var push:=K.rifle(gun,build).kick*lerpf(1.,K.rifle(gun,build).rested_kick,brace)
+	var climb:float=push*cfg.values.shake/maxf(1,sqrt(power))
 	recoil.push(Spring.shove(climb,recoil.w,recoil.z))
-	var hard:float=K.rifles[gun].kick/.052
+	var hard:float=push/.052
 	var lean:=1. if randf()<.5 else -1.
 	punch.push(Vector3(.004*lean,.014,.050)*hard*Spring.shove(1.,punch.w,punch.z))
 	twist.push(Vector3(.070,.010*lean,-.035*lean-.020)*hard*Spring.shove(1.,twist.w,twist.z))
@@ -201,7 +202,7 @@ func shot_target(p)->Vector3:
 func aim_point(p,rules:Dictionary)->Vector3:
 	var line:=-Basis.from_euler(Vector3(pitch+sway.y,yaw+sway.x,0)).z*1000.
 	if cfg.values.view==1 and !scoped and chase_distance>.001:line=shot_target(p)-p.eye_pos()
-	return p.eye_pos()+Shots.lift(line,Shots.rise(p.gun,rules,p.zero))
+	return p.eye_pos()+Shots.lift(line,Shots.rise(p.gun,rules,p.zero,p.build))
 
 # Drift of the hands in radians. Stance, walking, a racing heart and empty lungs
 # widen it; a rest or a held breath narrows it.
@@ -209,6 +210,7 @@ func tremor(dt:float,p,share:float)->Vector2:
 	var speed:=Vector2(p.velocity.x,p.velocity.z).length()
 	var wide:float=p.between([.0017,.0011,.0008],p.posture)*(1.+1.2*p.heart)*(1.+.3*minf(speed,5.))
 	wide*=lerpf(1.,.34,p.brace)*(.2 if p.steady else 1.55 if p.breath<0. else 1.)
+	if !p.glass:wide*=p.arm().sway*lerpf(1.,p.arm().rested_sway,p.brace)
 	unrest=lerpf(unrest,wide,1.-exp(-dt*(9. if p.steady else 3.5)))
 	lungs+=dt*TAU*(0. if p.steady else .23+.32*p.heart)
 	pulse+=dt*(1.05+1.35*p.heart)
@@ -231,7 +233,7 @@ func posture_of(p)->float:
 # The reload runs on frame time. The tick count, 60 or fewer a second, only pulls
 # it straight, so the hands never move in steps.
 func reload_clock(dt:float,p)->float:
-	var span:float=K.rifles[p.gun].reload_time
+	var span:float=p.arm().reload_time
 	if p.reload>0.:
 		var told:=clampf(1.-p.reload/span,0.,1.)
 		if load_clock<=0. or absf(told-load_clock)>.22:load_clock=maxf(told,.0001)
@@ -327,7 +329,8 @@ func feel(dt:float,p,look:Vector3,posture:float,third:bool)->void:
 func frame(dt:float,p,local:bool)->void:
 	if focused!=p.pid or focus_life!=p.life:reset(p)
 	var v=cfg.values
-	var w=K.rifles[p.gun]
+	var w:FieldRifle=p.arm()
+	powers=w.powers
 	var alive:bool=p.alive()
 	var third:bool=(v.view==1 or !local or !alive)
 	var aiming:bool=local and ads and p.reload<=0 and alive
@@ -339,7 +342,7 @@ func frame(dt:float,p,local:bool)->void:
 	glass=move_toward(glass,1. if local and alive and p.glass else 0.,dt/GLASS_TIME)
 	# They leave the eyes at once, or the rifle scope would show for a moment.
 	var lifted:bool=glass>LIFTED and p.glass
-	power=lerpf(power,GLASS_POWER if lifted else lerpf(1,LEVELS[zoom],eased),1-exp(-dt*32))
+	power=lerpf(power,GLASS_POWER if lifted else lerpf(1,powers[zoom],eased),1-exp(-dt*32))
 	if absf(power-1)<.002:power=1
 	fov=optic_fov(v.fov,power)
 	scope((aim>.71 or lifted) and alive)
@@ -384,15 +387,17 @@ func frame(dt:float,p,local:bool)->void:
 	if !weapon.visible:
 		if weapon.clip:weapon.animate(dt,loading)
 		return
-	var signature:=Vector3i(p.gun,p.wrap,p.suit)
+	var signature:=Vector4i(p.gun,p.wrap,p.suit,p.build)
 	if signature!=last_kit:
-		weapon.setup(p.gun,p.wrap,p.suit)
+		weapon.setup(p.gun,p.wrap,p.suit,-1,p.build)
+		weigh(w)
 		last_kit=signature
 	if held!=p.gun:
 		# Another rifle comes up from below in place of the last.
-		held=p.gun;weigh(p.gun)
+		held=p.gun;weigh(p.arm())
 		pose_at.x=CARRY.stow[0];pose_turn.x=CARRY.stow[1]
 		pose_at.v=Vector3.ZERO;pose_turn.v=Vector3.ZERO
+	weapon.planted=lerpf(weapon.planted,p.brace,1.-exp(-dt*8.))
 	weapon.animate(dt,loading)
 	position_rifle(loading,bob)
 

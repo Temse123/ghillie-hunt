@@ -228,6 +228,120 @@ func sweep(points:Array,sizes:Array,color:Color,power:float=2.,sides:int=12,side
 		rings.append(superellipse(points[i],size,power,sides,Basis(x,(-axis).cross(x),-axis)))
 	hull(rings,color)
 
+# One triangle, wound so its front looks along the normal it is given.
+func face(a:int,b:int,c:int,n:Vector3)->void:
+	if (positions[b]-positions[a]).cross(positions[c]-positions[a]).dot(n)>0.:indices.append_array(PackedInt32Array([a,c,b]))
+	else:indices.append_array(PackedInt32Array([a,b,c]))
+
+# Corners as [z, y, radius], rounded off into a closed outline seen from the side.
+static func outline(corners:Array,steps:int=5)->PackedVector2Array:
+	var out:=PackedVector2Array()
+	var n:=corners.size()
+	for i in n:
+		var c:=Vector2(corners[i][0],corners[i][1])
+		var r:float=corners[i][2] if corners[i].size()>2 else 0.
+		var a:=Vector2(corners[posmod(i-1,n)][0],corners[posmod(i-1,n)][1])-c
+		var b:=Vector2(corners[(i+1)%n][0],corners[(i+1)%n][1])-c
+		if r<=0.:out.append(c);continue
+		r=minf(r,minf(a.length(),b.length())*.48)
+		var from:=c+a.normalized()*r
+		var to:=c+b.normalized()*r
+		for j in steps+1:
+			var t:=j/float(steps)
+			out.append(from.lerp(c,t).lerp(c.lerp(to,t),t))
+	return out
+
+# A part cut from sheet or billet: a side outline with rounded edges, thickness
+# `half` to each side of x, and holes right through. Long edges stay flat.
+func plate(shape:PackedVector2Array,half:float,edge:float,color:Color,holes:Array=[],x:float=0.)->void:
+	var loops:=[]
+	for k in holes.size()+1:
+		var path:PackedVector2Array=(shape if k==0 else holes[k-1]).duplicate()
+		# Outlines run anticlockwise and holes clockwise, so "out" is always to the right.
+		if Geometry2D.is_polygon_clockwise(path)==(k==0):path.reverse()
+		loops.append(path)
+	var bends:=[0.,1.] if coarse else [0.,.30,.62,1.]
+	var rims:=[]
+	for path:PackedVector2Array in loops:
+		var n:=path.size()
+		var side:=PackedVector2Array()
+		for i in n:
+			var d:=(path[(i+1)%n]-path[i]).normalized()
+			side.append(Vector2(d.y,-d.x))
+		var inset:=PackedVector2Array()
+		for i in n:
+			var m:=(side[i]+side[posmod(i-1,n)]).normalized()
+			inset.append(path[i]-m*edge/maxf(.45,m.dot(side[i])))
+		rims.append(inset)
+		for s in [-1.,1.]:
+			for i in n:
+				var k:=(i+1)%n
+				var na:=side[i];var nb:=side[i]
+				if side[posmod(i-1,n)].dot(side[i])>.72:na=(side[i]+side[posmod(i-1,n)]).normalized()
+				if side[k].dot(side[i])>.72:nb=(side[i]+side[k]).normalized()
+				var start:=positions.size()
+				for w in bends.size()+1:
+					var a:float=bends[w-1]*PI*.5 if w else 0.
+					var depth:=half-edge+edge*sin(a) if w else 0.
+					var pull:=1.-cos(a)
+					for e in 2:
+						var q:Vector2=(path[k] if e else path[i]).lerp(inset[k] if e else inset[i],pull)
+						var flat:Vector2=nb if e else na
+						positions.append(Vector3(x+s*depth,q.y,q.x))
+						normals.append((Vector3(0.,flat.y,flat.x)*cos(a)+Vector3(s*sin(a),0.,0.)).normalized())
+						colors.append(Color(color,finish))
+				for w in bends.size():
+					var b:=start+w*2
+					var m:=normals[b]+normals[b+1]+normals[b+2]+normals[b+3]
+					face(b,b+1,b+2,m);face(b+1,b+3,b+2,m)
+	# One hairline cut joins every hole to the rim, which makes the face a simple
+	# polygon. It is filled at the full outline, where no corner can fold over, and
+	# at a thousand times the size, because the engine drops tiny triangles.
+	var cap:PackedVector2Array=loops[0].duplicate()
+	var put:PackedVector2Array=rims[0].duplicate()
+	for h in range(1,loops.size()):
+		var hole:PackedVector2Array=loops[h]
+		var rim:PackedVector2Array=rims[h]
+		var best:=INF;var at:=0;var to:=0
+		for i in cap.size():
+			for j in hole.size():
+				var gap:=cap[i].distance_squared_to(hole[j])
+				if gap<best:best=gap;at=i;to=j
+		var joined:=cap.slice(0,at+1)
+		var moved:=put.slice(0,at+1)
+		var aside:=(hole[to]-cap[at]).normalized().orthogonal()*.00002
+		if (cap[(at+1)%cap.size()]-cap[at]).dot(aside)<0.:aside=-aside
+		for j in hole.size()+1:
+			joined.append(hole[(to+j)%hole.size()]+(aside if j==hole.size() else Vector2.ZERO));moved.append(rim[(to+j)%hole.size()])
+		joined.append(cap[at]+aside);moved.append(put[at])
+		joined.append_array(cap.slice(at+1));moved.append_array(put.slice(at+1))
+		cap=joined;put=moved
+	var big:=PackedVector2Array()
+	for q in cap:big.append(q*1000.)
+	var tris:=Geometry2D.triangulate_polygon(big)
+	if tris.is_empty():push_warning("plate: outline cannot be filled")
+	for s in [-1.,1.]:
+		var start:=positions.size()
+		for q in put:
+			positions.append(Vector3(x+s*half,q.y,q.x));normals.append(Vector3(s,0,0));colors.append(Color(color,finish))
+		for i in range(0,tris.size(),3):face(start+tris[i],start+tris[i+1],start+tris[i+2],Vector3(s,0,0))
+
+# A carved stock. Rows are [z, top, bottom, half width, squareness] and the shape
+# flows smoothly through all of them.
+func flow(rows:Array,color:Color,sides:int=32,between:int=4)->void:
+	var rings:=[]
+	if coarse:between=2
+	for i in rows.size()-1:
+		var a:Array=rows[maxi(0,i-1)];var b:Array=rows[i];var c:Array=rows[i+1];var d:Array=rows[mini(rows.size()-1,i+2)]
+		for j in between+(1 if i==rows.size()-2 else 0):
+			var t:=j/float(between)
+			var v:=[]
+			for k in 5:
+				var lo:float=minf(b[k],c[k]);var hi:float=maxf(b[k],c[k])
+				v.append(clampf(cubic_interpolate(b[k],c[k],a[k],d[k],t) if k else lerpf(b[0],c[0],t),lo,hi))
+			rings.append(superellipse(Vector3(0,(v[1]+v[2])*.5,v[0]),Vector2(v[3],(v[1]-v[2])*.5),v[4],sides))
+	hull(rings,color)
+
 func shard(a:Vector3,b:Vector3,c:Vector3,color:Color,tip:float=1.32)->void:
 	var start:=positions.size()
 	positions.append(a);positions.append(b);positions.append(c)

@@ -194,7 +194,7 @@ func reticle(p,v,center:Vector2)->void:
 		draw_line(center+side*6.8,center+side*12.2,cross,1.6,true)
 	draw_circle(center,1.3,cross)
 	if p.bolt>0:
-		var share:float=1.-p.bolt/K.rifles[p.gun].cycle
+		var share:float=1.-p.bolt/p.arm().cycle
 		draw_arc(center,21,-PI*.5,-PI*.5+TAU*share,40,Color(WHITE,cross.a*.75),1.6,true)
 
 func hit_mark(center:Vector2)->void:
@@ -360,7 +360,7 @@ func body_state(s,p,k:float)->void:
 func weapon(s,p,k:float)->void:
 	var at:=size-Vector2.ONE*EDGE
 	shade(at+Vector2(-66*k,-24*k),Vector2(165*k,78*k),.8)
-	var rifle=K.rifles[p.gun]
+	var rifle=p.arm()
 	var full:int=p.full(s.rules)
 	var low:bool=p.magazine<=1 and p.reload<=0
 	var w:=ink(at,"/ %d"%full,int(20*k),SOFT,Look.small_digits,HORIZONTAL_ALIGNMENT_RIGHT)

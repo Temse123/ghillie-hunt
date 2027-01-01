@@ -2,7 +2,7 @@ class_name HuntWire
 extends RefCounted
 # Packs what others need to know about a hunter into few bytes. The hunter's own
 # PC still gets every number in full, because it replays its moves from them.
-const SIZE=47
+const SIZE=49
 const AIR=1
 const RUN=2
 const AIM=4
@@ -29,11 +29,12 @@ static func pack(into:PackedByteArray,p)->void:
 	var n:=o+28
 	for v in [byte(p.sliding,100.),byte(p.slide_lock,100.),byte(p.energy,255.),byte(p.breath+1.,127.),byte(p.respawn,8.),byte(p.protection,40.),clampi(p.magazine,0,255),byte(p.bolt,100.),byte(p.reload,50.),byte(p.danger,40.),p.gun,p.suit,p.wrap,byte(p.posture,100.),byte(p.brace,255.),byte(p.heart,200.),clampi(roundi(p.slope*80.)+128,0,255),byte(p.lag,.25)]:
 		into[n]=v;n+=1
+	into.encode_u16(n,p.build);n+=2
 	# One byte to spare, so a damaged or foreign packet can be told apart.
 	into[n]=0x5a
 
 # Every hunter in the packet, as pid to the same list `Hunter.packet` makes, with
-# the connection delay added at the end.
+# the connection delay added near the end.
 static func unpack(data:PackedByteArray)->Dictionary:
 	var all:={}
 	if data.size()%SIZE!=0:return all
@@ -41,7 +42,7 @@ static func unpack(data:PackedByteArray)->Dictionary:
 		if data[o+SIZE-1]!=0x5a:return {}
 		var b:=data.decode_u16(o+22)
 		var a:=PackedFloat32Array()
-		a.resize(40)
+		a.resize(41)
 		a[0]=data.decode_u16(o+4);a[1]=0
 		for i in 3:
 			a[2+i]=data.decode_s16(o+6+i*2)/80.
@@ -58,6 +59,6 @@ static func unpack(data:PackedByteArray)->Dictionary:
 		a[30]=data[o+38];a[31]=data[o+39];a[32]=data[o+40]
 		a[33]=data[o+41]/100.;a[34]=int(b&GLASS>0)
 		a[35]=data[o+42]/255.;a[36]=data[o+43]/200.
-		a[37]=b>>13&3;a[38]=(data[o+44]-128)/80.;a[39]=data[o+45]*4.
+		a[37]=b>>13&3;a[38]=(data[o+44]-128)/80.;a[39]=data[o+45]*4.;a[40]=data.decode_u16(o+46)
 		all[data.decode_s32(o)]=a
 	return all

@@ -131,7 +131,7 @@ func note_shot(a:Array)->void:
 	var now:=Time.get_ticks_msec()
 	for id in shots.keys():
 		if now-shots[id].at>9000:shots.erase(id)
-	shots[a[4]]={"pid":a[0],"gun":a[1],"from":a[2],"line":a[3],"wind":a[5] if a.size()>5 else Vector3.ZERO,"at":now}
+	shots[a[4]]={"pid":a[0],"gun":a[1],"from":a[2],"line":a[3],"wind":a[5] if a.size()>5 else Vector3.ZERO,"at":now,"build":a[6] if a.size()>6 else 0}
 
 # Called when a hunter goes down, while the body still stands as it was hit.
 # True means the fall waits for the bullet.
@@ -142,7 +142,7 @@ func fallen(shooter,q,power:Vector3)->bool:
 		stop()
 		release()
 	var body=q.mesh_body
-	var shape:={"pid":q.pid,"name":q.callsign,"by":shooter.callsign if shooter else "","power":power,"speed":q.velocity,"suit":body.style,"gun":body.gun_view.model,"wrap":body.gun_view.wrap,"at":body.global_transform,"rifle":body.gun_view.transform,"limbs":[],"boots":[],"swing":body.pace.duplicate(),"drift":body.gait.vel,"since":Time.get_ticks_msec()}
+	var shape:={"pid":q.pid,"name":q.callsign,"by":shooter.callsign if shooter else "","power":power,"speed":q.velocity,"suit":body.style,"gun":body.gun_view.model,"wrap":body.gun_view.wrap,"build":body.gun_view.build,"at":body.global_transform,"rifle":body.gun_view.transform,"limbs":[],"boots":[],"swing":body.pace.duplicate(),"drift":body.gait.vel,"since":Time.get_ticks_msec()}
 	for limb in body.limbs:shape.limbs.append(limb.transform)
 	for boot in body.footwear:shape.boots.append(boot.transform)
 	last={"body":shape,"rag":null}
@@ -176,10 +176,10 @@ func finale()->void:
 	begin(last.shot,last.hit,last.normal,last.body,true)
 
 func begin(shot:Dictionary,hit:Vector3,normal:Vector3,body:Dictionary,for_all:bool)->void:
-	var w=K.rifles[shot.gun]
+	var w=K.rifle(shot.gun,shot.build)
 	var rules:Dictionary=game.session.rules
 	origin=shot.from;target=hit;facing=normal;victim=body
-	speed=shot.line*w.speed*rules.speed;pull=Shots.pull(shot.gun,rules,shot.wind)
+	speed=shot.line*w.speed*rules.speed;pull=Shots.pull(shot.gun,rules,shot.wind,shot.build)
 	solve(origin,speed,pull,hit)
 	reach=maxf(.5,origin.distance_to(target))
 	if reach>=35.:parts=[.50,.76,.62,1.35];near_end=6.
@@ -189,7 +189,7 @@ func begin(shot:Dictionary,hit:Vector3,normal:Vector3,body:Dictionary,for_all:bo
 	title=(body.by.to_upper()+"  TAGGED  "+body.name.to_upper()) if for_all else ""
 	stand=Body.new()
 	add_child(stand)
-	stand.setup(body.suit,body.gun,body.wrap)
+	stand.setup(body.suit,body.gun,body.wrap,body.build)
 	stand.global_transform=body.at
 	for i in stand.limbs.size():stand.limbs[i].transform=body.limbs[i]
 	for i in stand.footwear.size():stand.footwear[i].transform=body.boots[i]
@@ -410,7 +410,7 @@ func release()->void:
 	if game.field and game.markers:
 		victim=body
 		stand=Body.new();add_child(stand)
-		stand.setup(body.suit,body.gun,body.wrap)
+		stand.setup(body.suit,body.gun,body.wrap,body.build)
 		stand.global_transform=body.at
 		for i in stand.limbs.size():stand.limbs[i].transform=body.limbs[i]
 		for i in stand.footwear.size():stand.footwear[i].transform=body.boots[i]

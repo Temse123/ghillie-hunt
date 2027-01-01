@@ -141,7 +141,7 @@ func run()->void:
 	send(a,s.H.FIRE,.05,[far.x,far.y,far.z])
 	check(await until(func():return !seen(b,"shot").is_empty(),1500),"a guest shoots")
 	var shot:Array=seen(b,"shot")[0]
-	check(shot.size()==6 and shot[5].distance_to(s.Air.at(s.rules,s.clock))<.6 and shot[5].length()>1.,"the shot carries the wind")
+	check(shot.size()==7 and shot[5].distance_to(s.Air.at(s.rules,s.clock))<.6 and shot[5].length()>1.,"the shot carries the wind")
 	check(rad_to_deg(shot[3].angle_to(line))<.08,"along the dialled line, off by %.4f degrees"%rad_to_deg(shot[3].angle_to(line)))
 	var told:Array=seen(a,"predicted")[0]
 	check(rad_to_deg(told[3].angle_to(shot[3]))<.1,"as the guest predicted")
