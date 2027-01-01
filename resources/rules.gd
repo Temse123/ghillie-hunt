@@ -26,7 +26,7 @@ static func diameters()->Array:
 	var names:=[]
 	for rad in SIZES:names.append("%d m"%(rad*2))
 	return names
-const DEFAULT={"aligned_strafe":true,"mode":6,"map":MAP,"season":0,"limit":15,"minutes":8,"max":16,"team_size":8,"respawn":10.0,"protect":2.0,"switch":0,"size":0,"radar":2,"hopping":false,"weather":0,"hour":6,"cycle":10,"rotate":0,"capture":1,"infected":1,"infect_speed":1.14,"infect_hp":1,"infect_gun":0,"br_team":false,"br_gun":0,"shrink":85,"accel":24.0,"brake":26.0,"drag":5.0,"air":11.0,"slide_time":0.68,"slide_drag":1.1,"stamina":9.0,"rate":30,"return":15,"speed":1.0,"drop":1.0,"mag":0,"tracers":false,"ragtime":8,"ragmax":8,"public":false,"warmup":true,"wind":1,"signs":true,"restless":30,"glint":true}
+const DEFAULT={"aligned_strafe":true,"mode":6,"map":MAP,"season":0,"limit":15,"minutes":8,"max":16,"team_size":8,"respawn":10.0,"protect":2.0,"switch":0,"size":0,"radar":2,"hopping":false,"weather":0,"hour":6,"cycle":10,"rotate":0,"capture":1,"infected":1,"infect_speed":1.14,"infect_hp":1,"infect_gun":0,"br_team":false,"br_gun":0,"shrink":85,"accel":24.0,"brake":26.0,"drag":5.0,"air":11.0,"slide_time":0.68,"slide_drag":1.1,"stamina":11.7,"rate":30,"return":15,"speed":1.0,"drop":1.0,"mag":0,"tracers":false,"ragtime":8,"ragmax":8,"public":false,"warmup":true,"wind":1,"signs":true,"restless":30,"glint":true}
 # Rules saved or sent by an earlier version lack the newer ones, or hold a value of
 # another kind. Whatever is missing or unusable falls back to its default.
 static func complete(r:Dictionary)->Dictionary:

@@ -147,7 +147,7 @@ func run()->void:
 	for id in ["wind","signs","restless","glint"]:old.erase(id)
 	old.mode=0;old.hopping=1;old.weather=9;old.stamina=NAN
 	var full:=R.complete(old)
-	check(full.mode==0 and full.restless==30 and full.signs and full.wind==1 and full.hopping is bool and full.hopping and full.weather==2 and full.stamina==9.,"old rules are filled in")
+	check(full.mode==0 and full.restless==30 and full.signs and full.wind==1 and full.hopping is bool and full.hopping and full.weather==2 and full.stamina==R.DEFAULT.stamina,"old rules are filled in")
 	check(R.complete({}).hash()==R.DEFAULT.hash(),"and empty ones become the defaults")
 	Mode.new(old,{},Callable(),Callable())
 	print("STALK ",checks," checks, ",bad," failed")

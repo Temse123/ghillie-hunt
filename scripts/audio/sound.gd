@@ -7,6 +7,8 @@ const BANDS=[["report",36.],["mid",100.],["far",200.],["dist",INF]]
 # Your own rifle, close to your ear: gain for each model, and for the echo behind it.
 const OWN_DB=[-3.,-3.6,-2.4,-3.6,-8.]
 const ECHO_DB={"woods":-.5,"open":-.5,"built":-1.5,"snow":-6.}
+# With a suppressor.
+const HUSH_DB=[-7.,-8.,-5.5]
 # A bigger charge shakes a lower note out of the same valley.
 const ECHO_PITCH=[1.,1.1,.88,1.12,1.02]
 # Times the bolt and reload clips were made for. A borrowed set stretches to fit the rifle.
@@ -17,7 +19,7 @@ const RELOAD_MADE=[2.18,2.46,2.67,2.2,2.2]
 const CRACK_GAP=1./343.-1./800.
 # Placed effects: how near they stay full, where they end, and their level.
 const CARRY={
-	"casing":[3.,16.,-9.],"stone_throw":[2.5,14.,-9.],"stone_land":[7.,48.,-3.],"crows":[42.,260.,-5.],
+	"casing":[3.,16.,-9.],"stone_throw":[2.8,16.,-9.],"stone_land":[8.,55.,-3.],"crows":[42.,260.,-5.],
 	"dry":[2.,9.,-10.],"raise":[2.,7.,-12.],"lower":[2.,7.,-12.],"dial":[2.,6.,-12.],"glass_up":[2.,7.,-11.],"glass_down":[2.,7.,-11.],
 	"ground":[9.,170.,0.],"wood":[10.,190.,0.],"stone":[11.,210.,0.],"metal":[13.,240.,0.],"water":[10.,180.,0.],"snow_hit":[7.,110.,0.],"flesh":[8.,140.,0.]}
 var bank:Dictionary={}
@@ -39,6 +41,7 @@ var clicks:Array[AudioStreamPlayer]=[]
 var click_at:=0
 var last_hover:=0
 const SPEED_OF_SOUND:=343.
+const RAIN:=.38
 const TAKES={"casing":3,"stone_land":3,"dial":3,"raise":3,"lower":3,"crows":2,"ground":3,"wood":3,"stone":3,"snow_hit":3,"metal":2,"water":2,"snap":3,"crack":3}
 const VARIANTS={"leaf":5,"dirt":5,"wet":5,"soft":5,"crawl":5,"brush":5,"snow":5,"snowcrawl":5,"snowland":3,"land":3,"jump":3,"down":3,"up":3}
 const MENU=["hover","click","confirm","back","hit","tag","note","tick","start","win","lose","down","range","mark","contract","medal"]
@@ -57,6 +60,10 @@ var land
 var ears:=Vector3.ZERO
 var place:="woods"
 var place_age:=9.
+# Share of the sky hidden by leaves and by a roof over your own head, for the rain.
+var leaves:=0.
+var roof:=0.
+var squall:=0.
 var dip:=0.
 var hush:=AudioEffectAmplify.new()
 var pulse:=0.
@@ -88,6 +95,9 @@ func _ready()->void:
 		for id in ["reload","reopen"]:bank[id+str(i)]=load("res://assets/audio/rifles/%s%d.wav"%[id,i])
 		bank["report"+str(i)]=bank["report%da"%i];bank["bolt"+str(i)]=bank["bolt%da"%i]
 	for i in 3:
+		# The dry set doubles as the brake's blast and the muted one as a suppressor.
+		bank["blast%d"%i]=bank["report3"+"abc"[i]]
+		for v in 3:bank["hush%d%s"%[i,"abc"[v]]]=bank["report4"+"abc"[v]]
 		for id in ["mid","far","dist"]:
 			for v in 3:bank["%s%d%s"%[id,i,"abc"[v]]]=load("res://assets/audio/rifles/%s%d%s.wav"%[id,i,"abc"[v]])
 	for id in ECHO_DB:
@@ -99,7 +109,8 @@ func _ready()->void:
 		for v in TAKES[id]:bank[key+str(v)]=load("res://assets/audio/"+home+id.trim_suffix("_hit")+str(v)+".wav")
 	for id in ["stone_throw","glass_up","glass_down","dry","heart"]:bank[id]=load("res://assets/audio/gear/"+id+".wav")
 	bank["flesh"]=load("res://assets/audio/rifles/flesh.wav")
-	for id in ["day","night","rain","water","wind"]:bank[id]=load("res://assets/audio/"+id+".wav")
+	for id in ["day","night","water","wind"]:bank[id]=load("res://assets/audio/"+id+".wav")
+	for id in ["rain_open","rain_woods","rain_roof"]:bank[id]=load("res://assets/audio/rain.wav")
 	for id in VARIANTS:
 		for i in VARIANTS[id]:bank[id+str(i)]=load("res://assets/audio/move/"+id+str(i)+".wav")
 	for id in ["slide","breath_in","breath_out"]:bank[id]=load("res://assets/audio/move/"+id+".wav")
@@ -119,13 +130,13 @@ func _ready()->void:
 		source.bus="Ambience"
 		source.attenuation_filter_cutoff_hz=6500;source.attenuation_filter_db=-16
 		add_child(source);voices.append(source)
-	for key in ["day","night","wind","rain","water"]:
+	for key in ["day","night","wind","rain_open","rain_woods","rain_roof","water"]:
 		var node:=AudioStreamPlayer.new()
 		var stream:AudioStreamWAV=bank[key]
 		stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 		stream.loop_end=roundi(stream.get_length()*stream.mix_rate)
 		node.stream=stream;node.bus="Ambience";node.volume_db=-65
-		add_child(node);node.play();loops[key]=node
+		add_child(node);node.play(randf()*stream.get_length());loops[key]=node
 	for i in 40:
 		var source:=AudioStreamPlayer3D.new()
 		source.bus="Weapons"
@@ -245,26 +256,36 @@ static func band(d:float)->String:
 		if d<b[1]:return b[0]
 	return "dist"
 
-func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false)->void:
+# `muzzle`: 0 as the rifle comes, 1 suppressor, 2 heavy brake.
+func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false,muzzle:int=0)->void:
 	if ending:return
 	var d:=listener.distance_to(pos)
 	var s:=style(gun,own)
+	var quiet:=muzzle==1
 	var where:=surroundings(pos)
 	var echo:=take("tail_"+where,[0,1,2])
 	if own:
-		hold(take("report%d"%s,["a","b","c"]),OWN_DB[s],randf_range(.988,1.012))
-		hold(echo,OWN_DB[s]+ECHO_DB[where],ECHO_PITCH[s]*randf_range(.97,1.03))
-		dip=-15.
+		if quiet:
+			hold(take("hush%d"%gun,["a","b","c"]),HUSH_DB[gun],randf_range(.985,1.015))
+			hold(echo,HUSH_DB[gun]+ECHO_DB[where]-9.,ECHO_PITCH[gun]*randf_range(.97,1.03))
+			dip=-6.
+		else:
+			hold(take("report%d"%s,["a","b","c"]),OWN_DB[s],randf_range(.988,1.012))
+			hold(echo,OWN_DB[s]+ECHO_DB[where],ECHO_PITCH[s]*randf_range(.97,1.03))
+			if muzzle==2:hold(take("blast",[0,1,2]),OWN_DB[s]-3.,randf_range(.97,1.03))
+			dip=-15.
 	else:
-		var vol:float=shot_db(d)+[0.,-.8,1.2][gun]
+		var vol:float=shot_db(d)+[0.,-.8,1.2][gun]+(1.2 if muzzle==2 else 0.)
+		# A suppressor takes a little off up close and nearly everything across the valley.
+		if quiet:vol-=9.+d*.06
 		var hidden:=screened(pos,listener)
 		var p:=next_voice()
-		p.stream=bank[take(band(d)+str(gun),["a","b","c"])]
+		p.stream=bank[take(("hush" if quiet else band(d))+str(gun),["a","b","c"])]
 		p.global_position=pos;p.pitch_scale=randf_range(.985,1.015)
 		p.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED;p.max_distance=0.
 		p.volume_db=vol-1.5*hidden;p.max_db=3.;p.panning_strength=1.8
 		# The clip already holds the distance. This is only for ground in between.
-		p.attenuation_filter_cutoff_hz=2600.;p.attenuation_filter_db=-11.*hidden
+		p.attenuation_filter_cutoff_hz=2600.;p.attenuation_filter_db=-11.*hidden-(minf(20.,d*.12) if quiet else 0.)
 		p.play()
 		echo_at=(echo_at+1)%echoes.size()
 		var e:=echoes[echo_at]
@@ -273,7 +294,7 @@ func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false)->void:
 		e.panning_strength=.9;e.pitch_scale=ECHO_PITCH[gun]*randf_range(.97,1.03)
 		e.attenuation_filter_cutoff_hz=3000.;e.attenuation_filter_db=-minf(20.,d*.07)
 		# The echo falls away more slowly than the shot itself.
-		e.volume_db=vol+ECHO_DB[where]-3.+minf(4.,d*.02);e.max_db=3.
+		e.volume_db=vol+ECHO_DB[where]-(8. if quiet else 3.)+minf(4.,d*.02);e.max_db=3.
 		e.play()
 	if own or d<14.:cycle_bolt(pos,gun,s,own)
 
@@ -312,17 +333,34 @@ func surroundings(at:Vector3)->String:
 	if !land or !land.has_method("sheltered"):return "woods"
 	if land.near_hut(Vector2(at.x,at.z),13.):return "built"
 	if land.winter:return "snow"
-	var crowns:=0.
+	return "woods" if crowns(at)>.3 else "open"
+
+func crowns(at:Vector3)->float:
+	if !land or !land.has_method("sheltered"):return 0.
+	var sum:=0.
 	for i in 6:
 		var o:=Vector2.from_angle(TAU*i/6.)*(4. if i%2 else 11.)
-		crowns+=land.sheltered(at.x+o.x,at.z+o.y)/6.
-	return "woods" if crowns>.3 else "open"
+		sum+=land.sheltered(at.x+o.x,at.z+o.y)/6.
+	return sum
+
+# A roof overhead, in a house, a barn or under the deck of a tower.
+func covered(at:Vector3)->bool:
+	if !land or !land.has_method("near_hut") or !land.near_hut(Vector2(at.x,at.z),3.6) or pool.is_empty() or !pool[0].is_inside_tree():return false
+	var world:=pool[0].get_world_3d()
+	return world!=null and !world.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*.3,at+Vector3.UP*14.,1)).is_empty()
+
+# The three rains keep one loudness between them, so no place hides a step better than another.
+func rainfall()->Dictionary:
+	var wood:=smoothstep(.08,.55,leaves)*(1.-roof)
+	var sky:=(1.-smoothstep(.08,.55,leaves))*(1.-roof)
+	var swell:=RAIN*(1.+.13*sin(squall*.21)+.08*sin(squall*.083+1.))
+	return {"rain_open":swell*sqrt(sky),"rain_woods":swell*sqrt(wood),"rain_roof":swell*sqrt(roof)}
 
 # Sound takes time to arrive, and a round that passes close by is heard passing.
-func shot(origin:Vector3,line:Vector3,ear:Vector3,gun:int,own:bool,speed:float,space:PhysicsDirectSpaceState3D=null)->void:
+func shot(origin:Vector3,line:Vector3,ear:Vector3,gun:int,own:bool,speed:float,space:PhysicsDirectSpaceState3D=null,muzzle:int=0)->void:
 	var d:=ear.distance_to(origin)
 	if own:
-		fire(origin,ear,gun,true);return
+		fire(origin,ear,gun,true,muzzle);return
 	var along:=(ear-origin).dot(line.normalized())
 	var near:=origin+line.normalized()*along
 	var miss:=near.distance_to(ear)
@@ -338,10 +376,10 @@ func shot(origin:Vector3,line:Vector3,ear:Vector3,gun:int,own:bool,speed:float,s
 			if ending:return
 			if miss<=5.5:emit("snap",near,-3.)
 			else:emit("crack",near,-7.-(miss-5.5)*.7))
-	if thump<=0.:fire(origin,ear,gun,false)
+	if thump<=0.:fire(origin,ear,gun,false,muzzle)
 	else:
 		get_tree().create_timer(thump).timeout.connect(func():
-			if !ending:fire(origin,ear,gun,false))
+			if !ending:fire(origin,ear,gun,false,muzzle))
 
 # The ring of a hanging plate: a few bell partials that die away at their own pace.
 static func steel()->AudioStreamWAV:
@@ -389,7 +427,8 @@ func material(pos:Vector3)->String:
 			return "stone" if land.in_stone(at) else "wood"
 	return "snow_hit" if land.winter and land.sheltered(pos.x,pos.z)<.55 else "ground"
 
-func reload_at(pos:Vector3,gun:int,own:bool)->void:
+# `span` is the real time of the change when the magazine alters it.
+func reload_at(pos:Vector3,gun:int,own:bool,span:float=0.)->void:
 	if ending:return
 	var now:=Time.get_ticks_msec()
 	# An emptied magazine and its message can both report the same change.
@@ -404,7 +443,8 @@ func reload_at(pos:Vector3,gun:int,own:bool)->void:
 		get_tree().create_timer(maxf(.01,o.time*.49-(now-o.at)*.001)).timeout.connect(func():
 			if stroke.voice and is_instance_valid(stroke.voice):stroke.voice.stop())
 	var s:=style(gun,own)
-	var pitch:float=RELOAD_MADE[s]/K.rifles[gun].reload_time
+	var usual:float=K.rifles[gun].reload_time
+	var pitch:float=RELOAD_MADE[s]/(usual if span<=0. else clampf(span,usual*.7,usual*1.3))
 	if own:hold(key+str(s),-10.,pitch)
 	else:
 		emit(key+str(s),pos,-9.);pool[head].pitch_scale=pitch
@@ -421,12 +461,18 @@ func update(dt:float,pos:Vector3,daylight:float,weather:int,p,field)->void:
 	place_age+=dt
 	if place_age>.5:
 		place_age=0.;place=surroundings(pos)
+		leaves=crowns(pos);roof=1. if covered(pos) else 0.
 	# No crickets in the snow, few birds, and more wind.
 	var cold:bool=field!=null and field.winter
 	var water_dist:float=field.water_distance(pos.x,pos.z) if field else 99.0
-	var levels:={"day":daylight*(.12 if cold else .41),"night":(1-daylight)*(.05 if cold else .52),"wind":(.42 if weather==2 else .32) if cold else .24,"rain":.38 if weather==2 and !cold else 0.0,"water":maxf(clampf(1-water_dist/18,0,1)*.21,clampf(1.-(field.fall_distance(pos.x,pos.z) if field else 99.)/42.,0,1)*.34)}
+	var levels:={"day":daylight*(.12 if cold else .41),"night":(1-daylight)*(.05 if cold else .52),"wind":(.42 if weather==2 else .32) if cold else .24,"water":maxf(clampf(1-water_dist/18,0,1)*.21,clampf(1.-(field.fall_distance(pos.x,pos.z) if field else 99.)/42.,0,1)*.34)}
+	squall+=dt
+	var falling:=rainfall()
+	for id in falling:levels[id]=falling[id] if weather==2 and !cold else 0.
 	for id in loops:
-		loops[id].volume_db=lerpf(loops[id].volume_db,linear_to_db(maxf(.0001,levels[id])),minf(1,dt*2))
+		# Rains cross over by amplitude, or the weather would dip at every edge of a wood.
+		if falling.has(id):loops[id].volume_db=linear_to_db(maxf(.0005,lerpf(db_to_linear(loops[id].volume_db),levels[id],minf(1.,dt*2.2))))
+		else:loops[id].volume_db=lerpf(loops[id].volume_db,linear_to_db(maxf(.0001,levels[id])),minf(1,dt*2))
 	reverb.wet={"woods":.05,"open":.02,"built":.10,"snow":.01}[place]
 
 # Every hunter's movement, worked out from the motion each machine already has.
@@ -442,7 +488,7 @@ func hear(dt:float,players:Dictionary,me,ear:Vector3,field)->void:
 		var own:bool=p==me
 		var at:Vector3=p.visual
 		# The last round empties the rifle, and the change that follows sends no message.
-		if p.reload>0. and g.load<=0. and p.get("gun")!=null and (own or ear.distance_squared_to(at)<30.*30.) and !reloading(p.eye_pos()):reload_at(p.eye_pos(),p.gun,own)
+		if p.reload>0. and g.load<=0. and p.get("gun")!=null and (own or ear.distance_squared_to(at)<30.*30.) and !reloading(p.eye_pos()):reload_at(p.eye_pos(),p.gun,own,p.reload)
 		g.load=p.reload
 		if !own and ear.distance_squared_to(at)>48.*48.:
 			g.air=p.air;g.stance=p.stance;g.slide=p.sliding>0.;continue
@@ -476,11 +522,11 @@ func hear(dt:float,players:Dictionary,me,ear:Vector3,field)->void:
 		if p.posture<=1.4 and field.trail(at.x,at.z)>2.1 and !field.near_hut(Vector2(at.x,at.z),4.8):
 			tread_at("brush",at+Vector3.UP*.6,reach*.85,-13. if p.running else -17.,own,ear)
 
-# Your own heart, when it races or the breath you hold runs out. Nobody else hears it.
+# Your own heart, when the breath you hold behind the sight runs out. Running stays
+# silent, because the beat covered the steps of whoever was near. Nobody else hears it.
 func feel(dt:float,p)->void:
-	var race=p.get("heart");var air=p.get("breath")
-	var h:=0. if race==null else clampf((float(race)-.35)/.65,0.,1.)
-	if air!=null and p.steady:h=maxf(h,clampf((.55-float(air))/.55,0.,1.))
+	var air=p.get("breath")
+	var h:=clampf((.55-float(air))/.55,0.,1.) if air!=null and p.steady else 0.
 	if h<.06:
 		pulse=0.;return
 	pulse+=dt*lerpf(66.,148.,h)/60.

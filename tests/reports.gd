@@ -58,6 +58,21 @@ func run()->void:
 	for pair in [[20.,"report2"],[70.,"mid2"],[150.,"far2"],[260.,"dist2"]]:
 		audio.fire(Vector3.FORWARD*pair[0],Vector3.ZERO,2)
 		expect(has(audio.pool,pair[1]) and has(audio.echoes,"tail_"),"take at %d m"%pair[0]);quiet()
+	# A suppressor is quieter in the hands and all but gone across the valley. A brake is never quieter.
+	for gun in 3:
+		var tops:=[]
+		for muzzle in 3:
+			var o:Vector2=await listen(.3,func():audio.fire(Vector3(0,0,-.4),Vector3.ZERO,gun,true,muzzle))
+			tops.append(maxf(o.x,o.y))
+		print("Rifle ",gun," own peak: plain, suppressed, braked ",tops)
+		expect(tops[1]<tops[0]*.72 and tops[2]>tops[0]*.9 and tops[2]<=.95,"muzzle devices %s"%[tops])
+	for d in [40.,150.]:
+		var plain:Vector2=await listen(.3,func():audio.fire(Vector3(0,0,-d),Vector3.ZERO,0))
+		var hushed:Vector2=await listen(.3,func():audio.fire(Vector3(0,0,-d),Vector3.ZERO,0,false,1))
+		print("At ",d," m plain ",plain.x," suppressed ",hushed.x)
+		expect(hushed.x<plain.x*(.45 if d<100. else .2),"suppressed at %d m"%d)
+	quiet();audio.reload_at(Vector3.ZERO,0,true,Rifle.rifles[0].reload_time*.8)
+	expect(playing(audio.close)==["reload0"] and audio.close[audio.close_at].pitch_scale>1.2,"a quicker magazine change")
 	# The bolt follows the hands, and a magazine change with the bolt back does not close it twice.
 	for gun in 3:
 		var cycle:float=Rifle.rifles[gun].cycle

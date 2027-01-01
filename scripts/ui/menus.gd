@@ -461,7 +461,7 @@ func host_menu()->void:
 	for field in [["restless",0,90,5],["signs",null],["wind",["Off","Light","Full"]],["glint",null]]:option(b,field,rules)
 	space(b,12)
 	caption(b,"Movement and ballistics",ACCENT)
-	for field in [["hopping",null],["stamina",0,30,1],["accel",8,110,2],["brake",8,110,2],["drag",1,14,1],["air",1,24,1],["slide_time",.25,1.25,.05],["slide_drag",.5,2.5,.1],["speed",.6,1.7,.05],["drop",0,3,.1],["mag",0,12,1],["tracers",null],["ragtime",1,24,1],["ragmax",1,16,1],["rate",10,60,5]]:option(b,field,rules)
+	for field in [["hopping",null],["stamina",0,30,.1],["accel",8,110,2],["brake",8,110,2],["drag",1,14,1],["air",1,24,1],["slide_time",.25,1.25,.05],["slide_drag",.5,2.5,.1],["speed",.6,1.7,.05],["drop",0,3,.1],["mag",0,12,1],["tracers",null],["ragtime",1,24,1],["ragmax",1,16,1],["rate",10,60,5]]:option(b,field,rules)
 	var line:=actions()
 	if editing:
 		btn(line,"Back",leave_rules)

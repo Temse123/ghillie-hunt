@@ -530,13 +530,13 @@ func event(kind:String,a:Array)->void:
 			sound.shot(a[2],a[3],cam.position,a[1],p==session.me(),K.rifles[a[1]].speed*session.rules.speed,cam.get_world_3d().direct_space_state)
 		"stone":
 			tells.throw_stone(a)
-			whisper("stone_throw",a[1],-8.)
+			whisper("stone_throw",a[1],-5.)
 			if a[0]==session.local_id:cam.toss()
 			var thrower=session.players.get(a[0])
 			if thrower and is_instance_valid(thrower.mesh_body):thrower.mesh_body.toss()
 		"stone_land":
 			tells.stone_land(a[0])
-			whisper("stone_land",a[0],-2.)
+			whisper("stone_land",a[0],1.)
 		"mark":
 			glass.note(a)
 			sound.ui("mark")
