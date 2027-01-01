@@ -21,7 +21,7 @@ const BRASS=Color("8d7446")
 const SHELL=[Color("3b3e36"),Color("736650"),Color("3e4635")]
 # Bottom of each fore-end and where a bipod bolts on.
 const PERCH=[Vector3(0,-.182,-.70),Vector3(0,-.178,-.755),Vector3(0,-.180,-.79)]
-static var parts:Dictionary={}
+static var parts:=Shelf.new()
 
 static func tip(style:int,build:int)->float:return TIP[style]+REACH[Parts.at(build,Parts.BARREL)]
 static func length(style:int,build:int)->float:
@@ -451,7 +451,7 @@ static func support(f:F,style:int,build:int)->void:
 # Both legs of the bipod about their hinge, folded forward along the barrel.
 static func legs(style:int,skin:int)->Mesh:
 	var key:=500000+skin*4+style
-	if parts.has(key):return parts[key]
+	if parts.has(key):return parts.fetch(key)
 	var f:=F.new()
 	for s in [-1.,1.]:
 		var top:=Vector3(s*.040,0,0)
@@ -466,8 +466,7 @@ static func legs(style:int,skin:int)->Mesh:
 		f.finish=F.RUBBER
 		f.add("round",end,Vector3(.028,.032,.032),Color("101110"))
 	tint(f,skin)
-	parts[key]=f.bake(F.fabric(Kit.plain(skin)))
-	return parts[key]
+	return parts.keep(key,f.bake(F.fabric(Kit.plain(skin))))
 
 static func body(style:int,build:int=0)->F:
 	# The magazine is a mesh of its own, so it makes no other body.
@@ -476,8 +475,8 @@ static func body(style:int,build:int=0)->F:
 	if !parts.has(key):
 		var f:=draw(style,build,false)
 		f.step_down(draw(style,build,true))
-		parts[key]=f
-	return parts[key]
+		return parts.keep(key,f)
+	return parts.fetch(key)
 
 static func draw(style:int,build:int,coarse:bool)->F:
 	var f:=F.new()
@@ -506,7 +505,7 @@ static func tint(f:F,skin:int)->void:
 # Bolt body, shroud, handle and knob about the pivot of the action.
 static func bolt(style:int,skin:int)->Mesh:
 	var key:=100+skin*40+style
-	if parts.has(key):return parts[key]
+	if parts.has(key):return parts.fetch(key)
 	var f:=F.new()
 	f.finish=F.STEEL
 	var y:=BORE+.096
@@ -533,13 +532,12 @@ static func bolt(style:int,skin:int)->Mesh:
 		f.sweep(points,sizes,Color("191b1a"),2.,16,Vector3.BACK)
 	f.finish=F.STEEL
 	tint(f,skin)
-	parts[key]=f.bake(F.fabric(Kit.plain(skin)))
-	return parts[key]
+	return parts.keep(key,f.bake(F.fabric(Kit.plain(skin))))
 
 # Steel box magazine with the top round showing between the feed lips.
 static func magazine(style:int,skin:int,kind:int=0)->Mesh:
 	var key:=110+skin*40+style+kind*4
-	if parts.has(key):return parts[key]
+	if parts.has(key):return parts.fetch(key)
 	var f:=F.new()
 	f.finish=F.STEEL
 	var h:float=[.040,.066,.080][style]
@@ -565,5 +563,4 @@ static func magazine(style:int,skin:int,kind:int=0)->Mesh:
 	f.lathe([Vector2(.052,.0100),Vector2(.050,.0118),Vector2(-.012,.0112),Vector2(-.022,.0078),Vector2(-.034,.0076)],Vector2(.004,top+.008),BRASS,16)
 	f.lathe([Vector2(-.034,.0070),Vector2(-.050,.0052),Vector2(-.061,.0016)],Vector2(.004,top+.008),Color("8a4f33"),14)
 	tint(f,skin)
-	parts[key]=f.bake(F.fabric(Kit.plain(skin)))
-	return parts[key]
+	return parts.keep(key,f.bake(F.fabric(Kit.plain(skin))))

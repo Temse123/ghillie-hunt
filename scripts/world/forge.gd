@@ -73,24 +73,30 @@ static func mat()->StandardMaterial3D:
 		paint.cull_mode=BaseMaterial3D.CULL_DISABLED
 	return paint
 
+static func make(form:String)->void:
+	var shape
+	match form:
+		"box":shape=BoxMesh.new()
+		"ball","round":
+			shape=SphereMesh.new()
+			shape.height=1.0;shape.radius=.5
+			shape.radial_segments=12 if form=="ball" else 18
+			shape.rings=6 if form=="ball" else 9
+		_:
+			shape=CylinderMesh.new()
+			shape.height=1.0
+			shape.radial_segments=32 if form=="metal" else 14
+			shape.rings=0
+			shape.top_radius=0.0 if form=="cone" else .29 if form=="stem" else .5
+	primitives[form]=shape.get_mesh_arrays()
+# All of them at once, before other threads start to read them.
+static func stock()->void:
+	for form in ["box","ball","round","metal","cone","stem","tube"]:
+		if !primitives.has(form):make(form)
+
 func add(form:String,pos:Vector3,size:Vector3,color:Color,basis:Basis=Basis.IDENTITY)->void:
 	if coarse and maxf(size.x,maxf(size.y,size.z))<.03:return
-	if !primitives.has(form):
-		var shape
-		match form:
-			"box":shape=BoxMesh.new()
-			"ball","round":
-				shape=SphereMesh.new()
-				shape.height=1.0;shape.radius=.5
-				shape.radial_segments=12 if form=="ball" else 18
-				shape.rings=6 if form=="ball" else 9
-			_:
-				shape=CylinderMesh.new()
-				shape.height=1.0
-				shape.radial_segments=32 if form=="metal" else 14
-				shape.rings=0
-				shape.top_radius=0.0 if form=="cone" else .29 if form=="stem" else .5
-		primitives[form]=shape.get_mesh_arrays()
+	if !primitives.has(form):make(form)
 	var data:Array=primitives[form]
 	var offset:=positions.size()
 	var v:PackedVector3Array=data[0]

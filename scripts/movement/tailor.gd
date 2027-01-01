@@ -55,8 +55,8 @@ const WEBBING=Color("353b2e")
 const GLOVE=Color("2d3033")
 const LEATHER=Color("1b1e21")
 const SOLE=Color("0d1012")
-static var boots:Dictionary={}
-static var palms:Dictionary={}
+static var boots:=Shelf.new()
+static var palms:=Shelf.new()
 
 static func dress(g:G,pattern:Array,lo:float,hi:float,rows:int,around:int,length:float,part:int)->void:
 	for row in rows:
@@ -329,7 +329,7 @@ static func centre(f:F,g:G,at:float)->void:
 
 # Field glasses, eyecups toward +Z, held up while a hunter looks through them.
 static func field_glasses()->Mesh:
-	if boots.has("glass"):return boots["glass"]
+	if boots.has("glass"):return boots.fetch("glass")
 	var f:=F.new()
 	for sx in [-1.,1.]:
 		var at:=Vector2(.036*sx,0.)
@@ -340,15 +340,14 @@ static func field_glasses()->Mesh:
 	f.finish=F.POLYMER
 	f.add("box",Vector3(0,.004,-.004),Vector3(.052,.018,.062),TRIM)
 	f.rod(Vector3(0,.018,-.024),Vector3(0,.018,.016),.014,LEATHER)
-	boots["glass"]=f.bake(F.fabric())
-	return boots["glass"]
+	return boots.keep("glass",f.bake(F.fabric()))
 
 static func cut(f:F,skin:int)->Mesh:
 	if K.plain(skin):f.dye(skin)
 	return f.bake(F.fabric(K.plain(skin)))
 
 static func boot(skin:int)->Mesh:
-	if boots.has(skin):return boots[skin]
+	if boots.has(skin):return boots.fetch(skin)
 	var f:=F.new()
 	var upper:=LEATHER
 	f.finish=F.RUBBER
@@ -395,13 +394,12 @@ static func boot(skin:int)->Mesh:
 		var p:=g.pos[i]
 		p.y=maxf(p.y,-.09)
 		g.pos[i]=p
-	boots[skin]=g.finish(cut(f,skin))
-	return boots[skin]
+	return boots.keep(skin,g.finish(cut(f,skin)))
 
 # The fingers uncurl from the stock when the arm goes limp.
 static func relaxed_hand(skin:int,side:int)->Mesh:
 	var key:=skin*2+int(side>0)
-	if palms.has(key):return palms[key]
+	if palms.has(key):return palms.fetch(key)
 	var f:=F.new()
 	var cloth:=GLOVE
 	f.finish=F.CANVAS
@@ -419,5 +417,4 @@ static func relaxed_hand(skin:int,side:int)->Mesh:
 	for i in 12:
 		var p:=Vector3((i%4-1.5)*.018,-.007-.023*(i/4),.027)
 		g.spray(p,Vector3.BACK,Vector3.RIGHT,Vector3.DOWN,.055,true)
-	palms[key]=g.finish(cut(f,skin))
-	return palms[key]
+	return palms.keep(key,g.finish(cut(f,skin)))

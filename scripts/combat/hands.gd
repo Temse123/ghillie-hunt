@@ -21,7 +21,7 @@ const RIGHT=[
 # that reaches or cups, squeeze the finger on the trigger, push the loose hand
 # that rides the bolt forward.
 const POSES=[["open","hold","flat"],["open","hold","squeeze","push"]]
-static var made:Dictionary={}
+static var made:=Shelf.new()
 
 static func finger(f:F,base:Vector3,yaw:float,curl:Array,bones:Array,r:float,color:Color,tip:Color,side:float,roll:float=0.)->void:
 	var turn:=Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,roll)
@@ -106,7 +106,7 @@ static func glove(side:float,pose:Array,cloth:Color,leather:Color,coarse:bool)->
 static func mesh(i:int,suit:int=0)->ArrayMesh:
 	var plain:=Tailor.K.plain(suit)
 	var key:=i+(3000+suit*2 if plain else 0)
-	if made.has(key):return made[key]
+	if made.has(key):return made.fetch(key)
 	var cloth:=Tailor.GLOVE
 	var leather:=Tailor.LEATHER
 	var side:=1. if i==0 else -1.
@@ -129,13 +129,12 @@ static func mesh(i:int,suit:int=0)->ArrayMesh:
 	data[Mesh.ARRAY_COLOR]=base.colors;data[Mesh.ARRAY_INDEX]=base.indices
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data,morphs,{.010:base.distant})
 	result.surface_set_material(0,F.fabric(plain))
-	made[key]=result
-	return result
+	return made.keep(key,result)
 
 # Keep this layer on the back of the hand, clear of the animated fingers.
 static func glove_cover(skin:int,i:int)->Mesh:
 	var key:=2000+skin*2+i
-	if made.has(key):return made[key]
+	if made.has(key):return made.fetch(key)
 	var g:=G.new(skin,60+i)
 	for row in 5:
 		for j in 5:
@@ -144,13 +143,12 @@ static func glove_cover(skin:int,i:int)->Mesh:
 			var root:=Vector3(x,.034-.003*row-.009*absf(x)/.032,z)
 			var out:=Vector3(x*17.,1.,0.).normalized()
 			g.spray(root,out,Vector3.RIGHT,Vector3.FORWARD+out*.09,.054,true)
-	made[key]=g.finish(ArrayMesh.new())
-	return made[key]
+	return made.keep(key,g.finish(ArrayMesh.new()))
 
 # First-person sleeve, one unit frame along +Y from the cuff toward the elbow.
 static func sleeve(skin:int,i:int,length:float)->Mesh:
 	var key:=1000+skin*2+i
-	if made.has(key):return made[key]
+	if made.has(key):return made.fetch(key)
 	var f:=F.new()
 	var g:=G.new(skin,80+i)
 	var cloth:=Tailor.FATIGUES
@@ -172,12 +170,11 @@ static func sleeve(skin:int,i:int,length:float)->Mesh:
 			var t:=(row+g.rng.randf())/9.
 			var p:=axis*lerpf(.048,.09,minf(t,1.))+Vector3.UP*lerpf(.028,length,t)
 			g.spray(p,axis,Vector3(-axis.z,0.,axis.x),Vector3.UP+axis*.2,.081+.034*minf(t,1.),true)
-	made[key]=g.finish(Tailor.cut(f,skin))
-	return made[key]
+	return made.keep(key,g.finish(Tailor.cut(f,skin)))
 
 # Field glasses for the moment they travel to the eyes. Eyepieces toward +Z.
 static func binocular()->Mesh:
-	if made.has(-1):return made[-1]
+	if made.has(-1):return made.fetch(-1)
 	var f:=F.new()
 	var shell:=Color("2f3428")
 	var dark:=Color("131514")
@@ -200,5 +197,4 @@ static func binocular()->Mesh:
 	f.carve([[.020,.006,.018,.0095],[.012,.006,.021,.0115],[-.006,.006,.021,.0115],[-.014,.006,.018,.0095]],shell.darkened(.2),3.,18)
 	f.carve([[-.052,.004,.016,.0070],[-.070,.004,.016,.0070]],shell.darkened(.2),3.,18)
 	f.lathe([Vector2(.036,.0088),Vector2(.034,.0100),Vector2(.018,.0100),Vector2(.016,.0088)],Vector2(0.,.010),dark,28,14,.0012,.034,.018)
-	made[-1]=f.bake(F.fabric())
-	return made[-1]
+	return made.keep(-1,f.bake(F.fabric()))

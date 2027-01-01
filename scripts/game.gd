@@ -32,6 +32,7 @@ var closing:bool=false
 # Set to look at the field without a match, for the benchmark and the picture tools.
 var showing:bool=false
 var display_gun:bool=false
+var hanging:=false
 var display_gear:Array=[]
 var scoped:bool=false
 var tactical:bool=false
@@ -209,7 +210,21 @@ func load_world()->void:
 		hud.radar.bake(self);hud.clear()
 		cam.focused=-1
 		watched_id=0;controlled_life=-1
+		# Everybody's suit and rifle is finished before the first one is seen.
+		dress()
+		while !Wardrobe.idle():
+			await get_tree().process_frame
+			Wardrobe.work(3)
+		if session.stage!="loading" or !field or !field.built:return
 	session.world_ready(field)
+
+# Ask for the kit of everyone here. Each is made once, in the background.
+func dress()->void:
+	for p in session.players.values():Wardrobe.want(p.suit,p.gun,p.wrap,p.build)
+	for who in session.people.values():
+		if !who.has("kit"):continue
+		var k:Array=K.full(who.kit)
+		Wardrobe.want(k[0],k[1],K.wrapped(k[0],k[2]),k[3])
 
 # Entering the field, and going from warm-up to the match without loading again.
 func start_over()->void:
@@ -271,7 +286,15 @@ func preview(gear:Array,rifle:bool)->void:
 	var wrap:int=K.wrapped(skin,gear[2])
 	if rifle!=display_gun:heading=0.0
 	display_gear=gear.duplicate()
+	var was:=display_gun
 	display_gun=rifle
+	# The kit on show stays until the new one is made.
+	hanging=!Wardrobe.ready(skin,gear[1],wrap,gear[3])
+	if hanging:
+		# Kits passed over on the way are not made. Players ask for theirs every frame.
+		Wardrobe.waiting.clear()
+		Wardrobe.want(skin,gear[1],wrap,gear[3])
+		if rifle==was and (preview_gun.barrel if rifle else preview_body.style>=0):return
 	preview_gun.visible=rifle;preview_body.visible=!rifle
 	if rifle:
 		preview_gun.setup(gear[1],wrap,-1,-1,gear[3])
@@ -309,6 +332,7 @@ func open_stage()->void:
 	studio=Node3D.new();stage.add_child(studio)
 
 func showroom()->void:
+	if hanging and Wardrobe.idle():preview(display_gear,display_gun)
 	var area:Vector2=Vector2(get_window().size).max(Vector2(64,64))
 	if stage.size!=Vector2i(area):stage.size=Vector2i(area)
 	var depth:=3.25 if !display_gun else 3.04
@@ -589,7 +613,8 @@ func pose_players(dt:float,actor)->void:
 			markers.add_child(p.mesh_body)
 			p.mesh_body.wearer=p
 		var model=p.mesh_body
-		if model.style!=p.suit or model.gun_view.model!=p.gun or model.gun_view.wrap!=p.wrap or model.gun_view.build!=p.build:model.setup(p.suit,p.gun,p.wrap,p.build)
+		if model.style!=p.suit or model.gun_view.model!=p.gun or model.gun_view.wrap!=p.wrap or model.gun_view.build!=p.build:
+			if model.style<0 or Wardrobe.ready(p.suit,p.gun,p.wrap,p.build):model.setup(p.suit,p.gun,p.wrap,p.build)
 		model.visible=p.alive() and p.life>0 and (p!=actor or (p!=mine or cfg.values.view==1) and cam.aim<.49 and cam.chase_distance>.54)
 		model.position=p.visual
 		if p==mine and actor==mine:
@@ -623,6 +648,8 @@ func call_match()->void:
 
 func _process(dt:float)->void:
 	if closing or dedicated or !menu:return
+	if session.active:dress()
+	Wardrobe.work(3 if session.stage=="loading" else 1)
 	if menu.screen=="loadout":showroom()
 	# Menus stand on a picture. The world is neither drawn nor run behind them.
 	var outside:bool=benchmark or showing or session.stage=="field"
@@ -715,6 +742,7 @@ func end_benchmark()->void:
 func quit_game()->void:
 	if closing:return
 	closing=true
+	Wardrobe.close()
 	if sound:sound.shutdown()
 	if session.active:session.leave()
 	# Let the audio thread retire playing streams before device teardown.

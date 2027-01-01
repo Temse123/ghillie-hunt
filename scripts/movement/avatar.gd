@@ -22,7 +22,7 @@ const PUNCH=[15.,20.,29.]
 const WIDTH=[.52,.38,.155,.145,.155,.145,.216,.169,.216,.169,.44]
 # How hard each rifle comes back into the shoulder.
 const SHOVE=[.8,1.,1.4]
-static var shared:Dictionary={}
+static var shared:=Shelf.new()
 var limbs:Array[MeshInstance3D]=[]
 var footwear:Array[MeshInstance3D]=[]
 var gun_view:=Gun.new()
@@ -78,8 +78,8 @@ func setup(skin:int,rifle:int,wrap:int,build:int=0)->void:
 
 static func piece(j:int,skin:int)->Mesh:
 	var id:=skin*100+j
-	if !shared.has(id):shared[id]=Tailor.piece(j,skin)
-	return shared[id]
+	if shared.has(id):return shared.fetch(id)
+	return shared.keep(id,Tailor.piece(j,skin))
 
 # Lay a limb between two joints. It turns the short way from a pose it often
 # takes, so the sleeve never spins round when a hand rises past the elbow.

@@ -388,7 +388,7 @@ func frame(dt:float,p,local:bool)->void:
 		if weapon.clip:weapon.animate(dt,loading)
 		return
 	var signature:=Vector4i(p.gun,p.wrap,p.suit,p.build)
-	if signature!=last_kit:
+	if signature!=last_kit and (!weapon.barrel or Wardrobe.ready(p.suit,p.gun,p.wrap,p.build)):
 		weapon.setup(p.gun,p.wrap,p.suit,-1,p.build)
 		weigh(w)
 		last_kit=signature

@@ -4,7 +4,7 @@ const F=preload("res://scripts/world/forge.gd")
 const K=preload("res://resources/kit.gd")
 const EYEPIECE=Vector3(0.,0.,.054)
 const RADIUS=[.047,.052,.061]
-static var cache:Dictionary={}
+static var cache:=Shelf.new()
 var bolt:Node3D
 var clip:MeshInstance3D
 var muzzle:=Vector3(0,-.093,-1.36)
@@ -263,20 +263,18 @@ static func dress_rifle(f:F,g:G,style:int,build:int)->void:
 static func make_model(style:int,skin:int,build:int=0)->Mesh:
 	build=Parts.with(build,Parts.MAGAZINE,0)
 	var key:=(build*4+style)*1000+skin
-	if cache.has(key):return cache[key]
+	if cache.has(key):return cache.fetch(key)
 	var base:F=Smith.body(style,build)
 	var f:=F.new()
 	f.positions=base.positions.duplicate();f.normals=base.normals.duplicate()
 	f.colors=base.colors.duplicate();f.indices=base.indices.duplicate()
 	f.distant=base.distant.duplicate()
 	if skin>=K.BARE:
-		cache[key]=f.bake(F.fabric())
-		return cache[key]
+		return cache.keep(key,f.bake(F.fabric()))
 	Smith.tint(f,skin)
 	var g:=G.new(skin,style+50)
 	dress_rifle(f,g,style,build)
-	cache[key]=g.finish(f.bake(F.fabric(K.plain(skin))))
-	return cache[key]
+	return cache.keep(key,g.finish(f.bake(F.fabric(K.plain(skin)))))
 
 func setup(i:int,skin:int,sleeve:int=-1,wearer:int=-1,fitted:int=0)->void:
 	model=i;wrap=skin;build=fitted
@@ -330,8 +328,8 @@ static func shell()->Mesh:
 		var f:=F.new()
 		f.finish=F.STEEL
 		f.lathe([Vector2(.046,.0118),Vector2(.043,.0118),Vector2(.041,.0100),Vector2(.038,.0116),Vector2(-.020,.0110),Vector2(-.030,.0076),Vector2(-.044,.0076)],Vector2.ZERO,Smith.BRASS,14)
-		cache["shell"]=f.bake(F.fabric())
-	return cache["shell"]
+		cache.keep("shell",f.bake(F.fabric()))
+	return cache.fetch("shell")
 
 func fire()->void:
 	report_age=0;pull_age=0.
