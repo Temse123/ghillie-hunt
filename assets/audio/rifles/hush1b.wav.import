@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://csrh4spho87hi"
-path="res://.godot/imported/rain.wav-0961eaecbc309373f89475380ffc583f.sample"
+uid="uid://xgas46igbfle"
+path="res://.godot/imported/hush1b.wav-9e1fe13f554d43a1b3335b2f9a66c2b8.sample"
 
 [deps]
 
-source_file="res://assets/audio/rain.wav"
-dest_files=["res://.godot/imported/rain.wav-0961eaecbc309373f89475380ffc583f.sample"]
+source_file="res://assets/audio/rifles/hush1b.wav"
+dest_files=["res://.godot/imported/hush1b.wav-9e1fe13f554d43a1b3335b2f9a66c2b8.sample"]
 
 [params]
 

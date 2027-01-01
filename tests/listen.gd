@@ -26,6 +26,8 @@ func run()->void:
 	await create_timer(.2).timeout
 	for gun in 3:
 		await keep("own%d"%gun,3.2,func():audio.shot(Vector3(0,0,-.4),Vector3.FORWARD,Vector3.ZERO,gun,true,340.))
+	for muzzle in [1,2]:
+		await keep("own0_"+["","suppressed","brake"][muzzle],3.2,func():audio.shot(Vector3(0,0,-.4),Vector3.FORWARD,Vector3.ZERO,0,true,340.,null,muzzle))
 	for d in [15,30,60,120,220,300]:
 		await keep("other%d"%d,3.4,func():audio.shot(Vector3(d*.7,0,-d*.714),Vector3.FORWARD,Vector3.ZERO,0,false,340.))
 	audio.shutdown()

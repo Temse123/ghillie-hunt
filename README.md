@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.4
+# Ghillie Hunt 1.5
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,19 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.4**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.4.exe) | The newest version. Everyone in a match needs the same one. |
+| [**1.5**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.exe) | The newest version. It also plays with 1.4. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## Real gunfire and real rain   ·   1.5
+
+- **New sniper sounds.** Every shot is now built from recordings of real bolt-action rifles: a hard crack, a deep push and a long roll across the land. The Alder is full and round, the Merlin short and sharp, and the Cairn the deepest and longest.
+- **Shots from afar** roll across the valley and get duller with distance. You can still tell where they come from.
+- **Echoes** in woods, open ground, between buildings and in snow come from real recordings too.
+- **Suppressor and heavy brake** have sounds of their own.
+- **New rain,** recorded in real rain. It sounds different in the open, under trees and under a roof, and changes as you walk. It is as loud as before, so it hides footsteps no better and no worse.
+- **Plays with 1.4.** Only the sounds changed.
 
 ## Real rifles, attachments and loadouts   ·   1.4
 

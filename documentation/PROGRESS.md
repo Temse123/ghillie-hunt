@@ -6,6 +6,10 @@ The previous Windows game was an Electron and Three.js build. Its movement sampl
 
 Godot 4.8 stable, Forward+, Vulkan, Jolt, fixed 60 Hz physics. The game uses native GDScript, procedural meshes, scanned materials and an animated glTF deer. Windows x64 release and debug templates are kept outside the project. No matchmaking account, web runtime or bots.
 
+## Shots and rain from recordings 1.5
+
+tools/field_audio.py builds the reports, distances, echoes, suppressed shots, brake and rain from CC0 recordings. The originals are on the branch sound-sources. tools/rifle_audio.py keeps the bolt, magazines, impacts and gear, which are unchanged. sound.gd plays three rain loops and crosses them over by the leaves and roofs around the listener. Together they always have one loudness (tests/rainfall.gd). tests/listen.gd writes the real mix to disk, and tests/reports.gd checks levels, direction, distance and muzzle devices. Nothing on the network changed, so R.NET_REV stays 107.
+
 ## Rifles, attachments and loadouts 1.4
 
 resources/parts.gd lists what fits a rifle: five slots with two bits each in one number, the build. Kit.rifle(gun, build) returns the FieldRifle with every effect applied and keeps one of each; hunter.arm() is the one in hand. Build 0 is the 1.3 rifle, number for number. The build travels as the fourth entry of a kit, as a u16 in each snapshot (Wire.SIZE 49) and as the seventh entry of a shot. The host refuses a kit that Parts.valid does not accept. R.NET_REV is 107.

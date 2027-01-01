@@ -5,9 +5,9 @@
 - The terrain layout, procedural plants and props, equipment meshes, player animation, lighting, user interface and shaders were created for this project. Scans, textures and the animated deer are credited below.
 - Terrain generation is in `scripts/world/valley.gd`. Foliage, branch, grass and equipment mesh assembly and atmosphere live beside it. Surface shaders are in `shaders/`. The game builds its own meshes at runtime and loads the deer from a locally imported glTF scene.
 - Equipment palettes live in `resources/kit.gd`. The rifle names and tuning are fictional. Geometry and animation are in `scripts/combat/rifle.gd` and `scripts/movement/avatar.gd`. Garment patterns and fitted layers are in `scripts/movement/tailor.gd` and `scripts/world/ghillie.gd`. No commercial game models, sounds, textures, branding or level files were imported.
-- Footsteps, movement, menu and match sounds, wind, rain, water and night air are synthesised by `tools/sound_design.py`. Impacts, gear, thrown stones, crows, breath, heartbeat, hit confirmation and marksman cues are synthesised by `tools/rifle_audio.py`. Run each as `python tools/<name>.py assets/audio` with numpy and scipy to rebuild them, then let Godot import the folder. The game has no Python dependency.
+- Footsteps, movement, menu and match sounds, wind, water and night air are synthesised by `tools/sound_design.py`. Impacts, gear, thrown stones, crows, breath, heartbeat, hit confirmation and marksman cues are synthesised by `tools/rifle_audio.py`. Run each as `python tools/<name>.py assets/audio` with numpy and scipy to rebuild them, then let Godot import the folder. The game has no Python dependency.
 - Bird, pheasant and deer calls in `assets/audio/wild` were synthesised for this project with `tools/wildlife_audio.py`. Rabbit, pheasant and songbird models are built by the game.
-- The rifle sounds are in `assets/audio/rifles`, built by `tools/rifle_audio.py`. Three rifles and two alternative sets each have three takes of the shot, two of the bolt and two magazine changes. The three rifles also have three takes at 65, 140 and 270 m. Four surroundings have three stereo echoes each. Reports, bolts and magazines layer the edited Sound recordings in `tools/recordings`, unchanged from 0.9.9, with synthesis. No recordings were added or downloaded for 1.0. Clips are 48 kHz and follow the timing of each rifle.
+- The rifle sounds are in `assets/audio/rifles`. `tools/field_audio.py` builds the shots, distances, echoes, suppressed shots and brake, and the three rain loops, from the CC0 recordings credited under Sound. `tools/rifle_audio.py` builds the bolts and magazine changes from the edited recordings in `tools/recordings` with synthesis. Clips are 48 kHz and follow the timing of each rifle.
 - The 2048 × 2048 cutout atlas in `assets/pbr/scrim.png` combines original procedural cord, torn burlap, grass, netting and portions of the two ambientCG leaf sets credited below. Regenerate it with `node tools/scrim.cjs` and pngjs available. The imported texture uses mipmaps with alpha coverage preservation. All three maps and the suits use this same atlas.
 - The Barlow and Barlow Condensed fonts in `assets/fonts` are copyright 2017 The Barlow Project Authors, distributed unchanged under the SIL Open Font License 1.1. See [Barlow license](../assets/Barlow-OFL.txt).
 - The yarn atlas `assets/pbr/strands.png` is drawn from scratch by `tools/strands.py`. A photo from the player guided the look and is not included.
@@ -45,3 +45,14 @@ Terrain and bark maps use 2K source files. Equipment and stone use 1K. Packed AR
 The [version 1 animated buck](https://tevy.dev/models/roe-deer/v1/lod0.glb) includes idle, graze, walk and trot clips. The source scene was unpacked and converted to a Godot-compatible GLB, with dequantized mesh data and decoded textures. The local game adds an alert pose, ear and chest offsets, blinking eyes, a coat shader and free movement. File conversion used glTF Transform, meshoptimizer, the Basis Universal transcoder and pngjs outside the game. None of those tools are required to run or import the supplied project.
 
 The game code and original art are supplied as editable project materials. No separate public license has been applied to those materials.
+
+### Sound
+
+Recordings used by `tools/field_audio.py`, all CC0. The originals are on the branch `sound-sources`.
+
+| Recording | Authors | Use |
+|---|---|---|
+| [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) | Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney | Tikka, Springfield 1917, Arisaka, Mosin Nagant and Savage 10 shots for the reports and echoes |
+| [rain in the forest](https://freesound.org/people/Garuda1982/sounds/536843/) | Garuda1982 | Rain under trees, and the wash of the other two |
+| [heavy rain](https://freesound.org/people/GeorgeWL/sounds/859934/) | GeorgeWL | Rain in the open and on roofs |
+| [rain light on ground and leaves](https://freesound.org/people/kyles/sounds/451151/) | kyles | Close drops |

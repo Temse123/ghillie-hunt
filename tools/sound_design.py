@@ -163,13 +163,6 @@ def crickets():
         y += np.sin(2 * np.pi * f * t + rng.random() * 6) * gate * far * .075
     return y
 save("night", loop(pair(crickets), D), .11, 0)
-def rain():
-    y = bp(noise(L), 900, 9000, 1) * .5 * slow(L, .5, .8, 1.) + lp(noise(L), 700, 1) * .35
-    for _ in range(int(L * 46)):
-        n = secs(.018); f = rng.uniform(1500, 5200)
-        put(y, rng.uniform(0, L - .05), np.sin(2 * np.pi * f * n) * np.exp(-n / .0028), rng.uniform(.3, 1.7))
-    return y
-save("rain", loop(pair(rain), D), .6, 0)
 def brook():
     y = bp(noise(L), 350, 2600, 1) * .4 * slow(L, 3, .7, 1.) + lp(noise(L), 420, 1) * .5
     for _ in range(int(L * 60)):

@@ -1,4 +1,4 @@
-"""Build the rifle, impact, gear and marksman sounds.
+"""Build the bolt, magazine, impact, gear and marksman sounds. Shots, echoes and rain come from field_audio.py.
 
 Layers the recordings in tools/recordings with synthesis. Usage:
     python tools/rifle_audio.py assets/audio
@@ -108,111 +108,9 @@ def slide(d, lo, hi, grit=70):
     y = bp(noise(d), lo, hi) * (.55 + .45 * np.sin(2 * np.pi * grit * np.cumsum(speed) / R * 1.6)) + bp(noise(d), lo * 1.4, hi) * chatter * 2.2
     return unit(y * speed ** 1.2)
 
-# --- The shot -------------------------------------------------------------
-# Energy in each octave and how long it lasts. A shot is bright for a few
-# milliseconds and then darkens as the gas cloud slows down.
-OCT = [(32, 64), (64, 125), (125, 250), (250, 500), (500, 1000), (1000, 2000), (2000, 4000), (4000, 8000), (8000, 17000)]
-#   lvl: octave levels, k: decay in ms, pulse: length of the pressure wave in ms,
-#   low: (from, to, decay, level) of the chest thump, crack: hard front, body: weight behind it, steel: pitch of the action
-GUNS = [
-    # Alder: a full, round sporter with a clean crack.
-    dict(lvl=[.10, .34, .80, 1.0, 1.0, .92, .80, .66, .46], k=[150, 130, 92, 66, 48, 34, 23, 14, 8], pulse=1.5, low=(150, 60, .100, .85), crack=1.0, steel=1750, drive=1.5, body=.44, rec=.55, brake=0),
-    # Merlin: short barrel and a brake. Sharp, tight and quick to stop.
-    dict(lvl=[.05, .22, .62, .84, 1.0, 1.15, 1.1, .98, .74], k=[95, 80, 58, 44, 33, 26, 18, 12, 8], pulse=.9, low=(190, 74, .062, .80), crack=1.1, steel=2350, drive=1.7, body=.46, rec=.50, brake=1),
-    # Cairn: a magnum. The most air, the longest push and a second shove behind it.
-    dict(lvl=[.18, .52, 1.05, 1.1, .95, .84, .74, .62, .46], k=[240, 200, 140, 98, 68, 46, 30, 17, 9], pulse=2.5, low=(140, 52, .150, 1.15), crack=1.15, steel=1380, drive=1.9, body=.54, rec=.60, brake=2),
-    # The two extra sounds from the settings page: Dry and Muted.
-    dict(lvl=[.05, .20, .5, .8, .95, 1.0, .9, .74, .55], k=[60, 55, 44, 34, 26, 20, 14, 10, 7], pulse=1.0, low=(200, 88, .045, .7), crack=1.2, steel=2500, drive=1.4, body=.36, rec=.45, brake=0),
-    dict(lvl=[.12, .40, .8, .8, .6, .40, .25, .14, .07], k=[120, 105, 80, 60, 46, 36, 26, 16, 9], pulse=3.2, low=(105, 52, .10, .9), crack=.22, steel=1500, drive=1.1, body=.3, rec=.40, brake=0)]
-def pulse(ms):
-    """The pressure wave at the muzzle: straight up, then a longer, shallower dip."""
-    t = secs(ms * .007); T = ms / 1000
-    return (1 - t / T) * np.exp(-t / T)
 def shockwave(ms):
     """A bullet above the speed of sound: up, down and up again in a fraction of a millisecond."""
     n = max(4, int(ms / 1000 * R)); return np.concatenate([np.linspace(1, -1, n), np.linspace(-.35, 0, n // 2)])
-def shot(i, d=1.15):
-    g = GUNS[i]; t = secs(d); y = np.zeros(len(t))
-    for (a, b), lvl, k in zip(OCT, g["lvl"], g["k"]):
-        n = bp(noise(d), a, b); n /= n[:int(.3 * R)].std()
-        y += n * lvl * wob(.12) * np.exp(-t / (k * wob(.10) / 1000)) * np.minimum(1, t / min(.004, .18 / a)) * .42
-    # Straight from the muzzle, then off the ground, then the gas behind it.
-    front = np.zeros(len(t))
-    for at, k in ((0, 1.), (.0036 * wob(.15), .55), (.0085 * wob(.15), .34), (.0165 * wob(.2), .2)): put(front, at, pulse(g["pulse"] * wob(.08)), k)
-    if g["brake"]:
-        for q in range(3): put(front, .0012 + .0009 * q * g["brake"], pulse(g["pulse"] * .6), .32)
-    a, b, k, level = g["low"]; f = b * wob(.03) + (a - b) * np.exp(-t / .020)
-    low_end = np.sin(2 * np.pi * np.cumsum(f) / R + .5) * np.minimum(1, t / .0012) * np.exp(-t / k) * level
-    if g["brake"] == 2: put(low_end, .052 * wob(.1), low_end.copy(), .34)
-    # The recording carries the grain of real gas and trees.
-    rec = take(f"report{i}"); rec = rec[max(0, int(np.argmax(np.abs(rec) > .2)) - 40):]
-    q = 48 + int(rng.integers(-2, 3)); rec = hp(pad(resample_poly(rec, 48, q), len(t)), 170) * np.minimum(1, t / .003) * np.exp(-t / (.05 + .05 * g["pulse"]))
-    y *= 1 + 1.6 * np.exp(-t / .013)
-    y = np.tanh((y + front * 1.3 + low_end * 1.05 + unit(rec) * g["rec"]) * g["drive"])
-    # The hard edge goes on top of the pressed body, so it stays an edge.
-    edge = np.zeros(len(t))
-    put(edge, 0, shockwave(.16), 1.); put(edge, .0021 * wob(.2), shockwave(.14), -.5)
-    edge += hp(noise(d), 3000, 3) * np.exp(-t / .0021) * .42 + bp(noise(d), 1500, 6000) * np.exp(-t / .0065) * .22
-    y = y * g["body"] / loud(y) + edge * g["crack"] * .85
-    act = np.zeros(len(t)); put(act, .0145 * wob(.1), tick(g["steel"], .13, .9, .1), .055); put(act, .034 * wob(.1), tick(g["steel"] * .63, .11, .6, .1), .03)
-    return match((y + act) * np.exp(-np.maximum(0, t - .55) / .16), g["body"] * .74) * .97
-for i in range(5):
-    for v in range(3): make(f"rifles/report{i}{'abc'[v]}", 0, lambda: shot(i), .1)
-
-# --- Through the air ------------------------------------------------------
-def travel(y, metres, seat=1.):
-    """What is left of a shot after some metres of air, ground and trunks."""
-    n = len(y) + int(.55 * R); size = 2 ** int(np.ceil(np.log2(2 * n)))
-    f = np.fft.rfftfreq(size, 1 / R); k = f / 1000
-    air = metres / 100 * (.35 * k + .55 * k ** 1.55)                  # still, damp air
-    wood = metres / 100 * 2.0 * np.sqrt(np.maximum(k, .02))            # leaves and trunks
-    ground = 5.5 * min(1., metres / 120) * np.exp(-(np.log2(np.maximum(f, 1) / 340) / .75) ** 2)
-    y = np.fft.irfft(np.fft.rfft(y, size) * 10 ** (-np.minimum(90, air + wood + ground) / 20), size)[:n]
-    # Every trunk on the way hands on a late copy. The front blurs with distance.
-    spread = .004 + metres * .00022; hits = int(10 + metres * .55); ir = np.zeros(int(.5 * R)); ir[0] = 1.
-    for _ in range(hits):
-        at = rng.exponential(spread) + .0012
-        if at < .49: ir[int(at * R)] += rng.normal() * min(1.4, .35 + metres / 260) * np.exp(-at / (spread * 2.2)) / np.sqrt(hits) * 1.4
-    ir[0] = 0.; ir = hp(ir, 260); ir[0] = 1.     # Lows bend round a trunk, so only the rest scatters.
-    return .90 * lp(match(fftconvolve(y, ir)[:n], .26), 16000 if metres < 100 else 7000)
-for i in range(3):
-    for name, metres in (("mid", 65), ("far", 140), ("dist", 270)):
-        for v in range(3): make(f"rifles/{name}{i}{'abc'[v]}", 0, lambda: travel(shot(i), metres), .15)
-
-# --- What the valley answers ----------------------------------------------
-def answer(place, seed_ch):
-    """An echo built octave by octave, because leaves, walls and snow each swallow different ones."""
-    d = {"woods": 2.6, "open": 3.6, "built": 2.0, "snow": 1.7}[place]
-    ir = np.zeros(int(d * R)); t = secs(d)
-    rt = {"woods": [1.5, 1.5, 1.35, 1.15, .95, .70, .45, .26], "open": [2.6, 2.4, 1.9, 1.5, 1.1, .75, .4, .2],
-          "built": [.9, .9, .85, .8, .75, .62, .48, .30], "snow": [1.1, .9, .62, .42, .30, .20, .12, .07]}[place]
-    lvl = {"woods": [.6, .8, 1., 1., .8, .5, .28, .12], "open": [1., 1., .8, .55, .36, .2, .1, .04],
-           "built": [.45, .6, .8, 1., 1., .8, .55, .3], "snow": [1., .9, .7, .45, .25, .13, .05, .02]}[place]
-    per = {"woods": 1500, "open": 420, "built": 2600, "snow": 700}[place]
-    for (a, b), r60, g in zip(OCT, rt, lvl):
-        x = np.zeros(len(ir)); at = (rng.random(int(per * d)) ** 1.25 * d * R).astype(int); np.add.at(x, at, rng.normal(size=len(at)))
-        x = bp(x, a, b); x /= np.sqrt((x ** 2).mean()) + 1e-9
-        ir += x * g * 10 ** (-3 * t / r60) * np.minimum(1, t / {"woods": .030, "open": .085, "built": .004, "snow": .018}[place])
-    ir /= np.abs(ir).max()
-    # Echoes you can pick out: walls close by, or a far slope.
-    if place == "built":
-        for q in range(7): put(ir, .017 + .0213 * q * wob(.12) + .004 * seed_ch, soft_ends(lp(noise(.006), 6500 - 600 * q), .0002, .003), .30 * .72 ** q)
-    hills = {"woods": ((.24, .20), (.47, .11)), "open": ((.36, .55), (.71, .42), (1.18, .28), (1.74, .15)), "built": ((.33, .16),), "snow": ((.52, .16),)}[place]
-    for at, g in hills:
-        # A slope answers with a quick rise and a long, darkening fall.
-        n = .45 + at * .35; u = secs(n); k = .035 + at * .045
-        bump = lp(noise(n), 1500 - 620 * min(1.6, at), 3) * np.minimum(1, u / (.012 + .02 * at)) * np.exp(-u / k)
-        put(ir, at * wob(.05) + .012 * seed_ch, soft_ends(unit(bump), .0004, .1), g)
-    return ir
-def tail(place):
-    # A short, level burst: the octaves of the echo decide its colour, not the shot.
-    t = secs(.04); src = noise(.04) * np.exp(-t / .007)
-    side = [fftconvolve(src, answer(place, c)) for c in (0, 1)]
-    both = np.stack([pad(s, int({"woods": 2.7, "open": 3.7, "built": 2.1, "snow": 1.8}[place] * R)) for s in side], 1)
-    both /= np.sqrt((hp(both.T, 160)[:, :R] ** 2).mean(1))     # Sides level with each other.
-    return match(both, .16) * np.minimum(1, np.arange(len(both)) / R / .004)[:, None]
-for place in ("woods", "open", "built", "snow"):
-    for v in range(3): make(f"rifles/tail_{place}{v}", 0, lambda: tail(place), .4)
 
 # --- Bolt and magazine ----------------------------------------------------
 # Contacts found in the recordings, in seconds: unlock, rear stop, home, lock.

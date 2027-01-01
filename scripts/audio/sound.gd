@@ -5,7 +5,7 @@ const NORMAL_MAX_DB=3.0
 # Which recording of a shot to use, by the last metre it covers.
 const BANDS=[["report",36.],["mid",100.],["far",200.],["dist",INF]]
 # Your own rifle, close to your ear: gain for each model, and for the echo behind it.
-const OWN_DB=[-3.,-3.6,-2.4,-3.6,-8.]
+const OWN_DB=[-4.8,-5.4,-3.8,-5.4,-8.]
 const ECHO_DB={"woods":-.5,"open":-.5,"built":-1.5,"snow":-6.}
 # With a suppressor.
 const HUSH_DB=[-7.,-8.,-5.5]
@@ -41,7 +41,7 @@ var clicks:Array[AudioStreamPlayer]=[]
 var click_at:=0
 var last_hover:=0
 const SPEED_OF_SOUND:=343.
-const RAIN:=.38
+const RAIN:=.60
 const TAKES={"casing":3,"stone_land":3,"dial":3,"raise":3,"lower":3,"crows":2,"ground":3,"wood":3,"stone":3,"snow_hit":3,"metal":2,"water":2,"snap":3,"crack":3}
 const VARIANTS={"leaf":5,"dirt":5,"wet":5,"soft":5,"crawl":5,"brush":5,"snow":5,"snowcrawl":5,"snowland":3,"land":3,"jump":3,"down":3,"up":3}
 const MENU=["hover","click","confirm","back","hit","tag","note","tick","start","win","lose","down","range","mark","contract","medal"]
@@ -95,10 +95,8 @@ func _ready()->void:
 		for id in ["reload","reopen"]:bank[id+str(i)]=load("res://assets/audio/rifles/%s%d.wav"%[id,i])
 		bank["report"+str(i)]=bank["report%da"%i];bank["bolt"+str(i)]=bank["bolt%da"%i]
 	for i in 3:
-		# The dry set doubles as the brake's blast and the muted one as a suppressor.
-		bank["blast%d"%i]=bank["report3"+"abc"[i]]
-		for v in 3:bank["hush%d%s"%[i,"abc"[v]]]=bank["report4"+"abc"[v]]
-		for id in ["mid","far","dist"]:
+		bank["blast%d"%i]=load("res://assets/audio/rifles/blast%d.wav"%i)
+		for id in ["hush","mid","far","dist"]:
 			for v in 3:bank["%s%d%s"%[id,i,"abc"[v]]]=load("res://assets/audio/rifles/%s%d%s.wav"%[id,i,"abc"[v]])
 	for id in ECHO_DB:
 		for v in 3:bank["tail_%s%d"%[id,v]]=load("res://assets/audio/rifles/tail_%s%d.wav"%[id,v])
@@ -109,8 +107,7 @@ func _ready()->void:
 		for v in TAKES[id]:bank[key+str(v)]=load("res://assets/audio/"+home+id.trim_suffix("_hit")+str(v)+".wav")
 	for id in ["stone_throw","glass_up","glass_down","dry","heart"]:bank[id]=load("res://assets/audio/gear/"+id+".wav")
 	bank["flesh"]=load("res://assets/audio/rifles/flesh.wav")
-	for id in ["day","night","water","wind"]:bank[id]=load("res://assets/audio/"+id+".wav")
-	for id in ["rain_open","rain_woods","rain_roof"]:bank[id]=load("res://assets/audio/rain.wav")
+	for id in ["day","night","rain_open","rain_woods","rain_roof","water","wind"]:bank[id]=load("res://assets/audio/"+id+".wav")
 	for id in VARIANTS:
 		for i in VARIANTS[id]:bank[id+str(i)]=load("res://assets/audio/move/"+id+str(i)+".wav")
 	for id in ["slide","breath_in","breath_out"]:bank[id]=load("res://assets/audio/move/"+id+".wav")
@@ -272,7 +269,7 @@ func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false,muzzle:int=0)->voi
 		else:
 			hold(take("report%d"%s,["a","b","c"]),OWN_DB[s],randf_range(.988,1.012))
 			hold(echo,OWN_DB[s]+ECHO_DB[where],ECHO_PITCH[s]*randf_range(.97,1.03))
-			if muzzle==2:hold(take("blast",[0,1,2]),OWN_DB[s]-3.,randf_range(.97,1.03))
+			if muzzle==2:hold(take("blast",[0,1,2]),OWN_DB[s]-1.,randf_range(.97,1.03))
 			dip=-15.
 	else:
 		var vol:float=shot_db(d)+[0.,-.8,1.2][gun]+(1.2 if muzzle==2 else 0.)
@@ -294,7 +291,7 @@ func fire(pos:Vector3,listener:Vector3,gun:int,own:bool=false,muzzle:int=0)->voi
 		e.panning_strength=.9;e.pitch_scale=ECHO_PITCH[gun]*randf_range(.97,1.03)
 		e.attenuation_filter_cutoff_hz=3000.;e.attenuation_filter_db=-minf(20.,d*.07)
 		# The echo falls away more slowly than the shot itself.
-		e.volume_db=vol+ECHO_DB[where]-(8. if quiet else 3.)+minf(4.,d*.02);e.max_db=3.
+		e.volume_db=vol+ECHO_DB[where]-(10. if quiet else 5.)+minf(4.,d*.02);e.max_db=3.
 		e.play()
 	if own or d<14.:cycle_bolt(pos,gun,s,own)
 
