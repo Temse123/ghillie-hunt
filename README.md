@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.0.2 (test build)
+# Ghillie Hunt 1.0.3 (test build)
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,11 +6,21 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.0.2 test build**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.2.exe) | The newest step toward 1.1. It may have bugs, and everyone in a match needs the same version. |
-| [1.0.1 test build](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.1.exe) | The step before it. |
+| [**1.0.3 test build**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.3.exe) | The newest step toward 1.1. It may have bugs, and everyone in a match needs the same version. |
+| [1.0.2 test build](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.2.exe) | An earlier step. |
+| [1.0.1 test build](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.0.1.exe) | An earlier step. |
 | [**0.9.9**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last regular version. |
 
 A new test build appears here after every few changes.
+
+## Clear light, living grass and real movement   ·   1.0.3 test build
+
+- **Less white from the sun.** The sun and the sky around it keep their colour at every time of day, and clear weather has less haze, so towers, houses and hills are easier to make out.
+- **Body animations.** Feet plant on the ground and follow slopes, steps match the real speed, and hunters lean as they start, stop and turn. They go prone over a knee and a hand, crawl with opposite arm and leg, and fall heavily. You can see others work the bolt, reload, raise binoculars and throw.
+- **Grass and trees.** Mixed grasses of different heights and colours, varied trees, and gusts that follow the same wind that moves your bullet.
+- **Light and effects.** New sky, ground and rifle materials, lamps in some houses at night, and dust, snow and splashes where rounds land.
+- **Known:** the yellow field still has flat petals up close. Tall grass hides a crouched hunter better than before.
+- **Everyone needs 1.0.3.** Older versions cannot join a 1.0.3 room, or the other way round.
 
 ## A real main menu, one map and a rifle with weight   ·   1.0.2 test build
 

@@ -68,8 +68,15 @@ func run()->void:
 			pawn.move(PackedFloat32Array([turn,1,0,1,atan2(-out.x,-out.y),0,0,1|(2 if j%30<3 else 0)]),rules)
 			verify(land.beyond(pawn.position.x,pawn.position.z)<.01,"left the field at "+str(a))
 		var press:=pawn.position as Vector3
-		for j in 50:step(Vector3(-out.x,0,-out.y))
-		verify(press.distance_to(pawn.position)>1.2,"stuck at the border at %s"%press)
+		# A trunk may stand straight behind. Somewhere there must be a way off.
+		var off:=0.
+		for turned in [0.,.7,-.7,1.4,-1.4]:
+			put(press)
+			var line:=Vector3(-out.x,0,-out.y).rotated(Vector3.UP,turned)
+			for j in 50:step(line)
+			off=maxf(off,press.distance_to(pawn.position))
+			if off>1.2:break
+		verify(off>1.2,"stuck at the border at %s"%press)
 	# Drop in everywhere and make sure at least one way leads on.
 	var gap:float=[5.,7.,9.5][rules.size]
 	var tested:=0

@@ -5,7 +5,7 @@ const MODES=["Free for All","King of the Hill","Team Deathmatch","Capture the Fl
 const MAP_REV=4
 # Raise when builds can no longer play together. It travels where older builds
 # send MAP_REV, so either side turns the other away with a clear message.
-const NET_REV=102
+const NET_REV=103
 # Map#4 is the only map left. It keeps its number, which the terrain is grown from.
 const MAPS={3:"Map#4"}
 const MAP=3
