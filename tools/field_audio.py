@@ -117,13 +117,14 @@ def land(g, v, n, k, curve=BLOOM, **more):
     for q, name in enumerate((g["air"], ("arisaka", "1917", "tikka")[v])):
         x = cut(AIR, name, v + q, n / R + .3); x = fit(pitched(x, k * wob(.03)), n); y += x if q == 0 else .7 * x[:, ::-1]
     return shape(y, curve, hold=.030, **more)
+SOFTER = .6   # The player asked for 40% less crack. The echo and the push underneath keep their level.
 def shot(i, v, d=None):
     """The crack, with only a hint of the land. The echo of the place is a clip of its own."""
     g = GUNS[i]; d = d or 1.9 * g["land"]; n = int(d * R); k = g["pitch"] * wob(.015)
-    y = shape(wall(g, v, n, k), CRACK, g["crack"], g["tone"]) + .28 * land(g, v, n, k, scale=g["land"], tone=g["tone"])
+    y = shape(wall(g, v, n, k), CRACK, g["crack"], g["tone"])
     near = fit(pitched(cut(NEAR, g["near"], v, d), k), n); y += hp(near, 300) * np.exp(-secs(d) / .003)[:, None] * .30   # the very first edge
-    a, b, c, w = g["thump"]; y += (thump(d, a * wob(.04), b * wob(.03), c) * w)[:, None]
-    return knee(y / loud(y) * g["body"])
+    a, b, c, w = g["thump"]; rest = .28 * land(g, v, n, k, scale=g["land"], tone=g["tone"]) + (thump(d, a * wob(.04), b * wob(.03), c) * w)[:, None]
+    full = g["body"] / loud(y + rest); return knee((knee(y * full) * SOFTER + rest * full))
 def hushed(i, v):
     """A suppressor: the gas comes out as a dull, short cough, with the round's own crack far ahead of it."""
     g = GUNS[i]; d = .95; t = secs(d); y = fit(pitched(cut(NEAR, g["near"], v, d), g["pitch"] * 1.12 * wob(.02)), len(t)) + .5 * fit(pitched(cut(AIR, g["air"], v, d), g["pitch"]), len(t))
@@ -137,7 +138,7 @@ def blast(v):
     """What a big brake adds for the one behind it: gas straight back at the ears."""
     d = .6; t = secs(d); y = cut(NEAR, ("savage", "mosin", "mosin")[v], v, d)
     late = np.zeros_like(y); k = int(.0016 * wob(.1) * R); late[k:] = y[:-k][:, ::-1]
-    return match(tilt(hp(y + .8 * late, 900), 3500, 3) * np.exp(-t / .055)[:, None], .20)
+    return match(tilt(hp(y + .8 * late, 900), 3500, 3) * np.exp(-t / .055)[:, None], .20 * SOFTER)
 for v in range(3):
     for i in range(4): make(f"rifles/report{i}{'abc'[v]}", lambda: shot(i, v), .25)
     for i in range(3): make(f"rifles/hush{i}{'abc'[v]}", lambda: hushed(i, v))
@@ -150,7 +151,7 @@ def travel(i, v, metres):
     y = fit(shot(i, v).mean(1), n)
     roll = fit(pitched(cut(AIR, g["air"], v + 1, d + .2), g["pitch"] * 1.05 * wob(.03)).mean(1), n)
     roll = squeeze(roll, .10 + .18 * far); roll *= np.minimum(1, t / (.004 + .05 * far)) * np.exp(-t / (.45 + .55 * far) / (1.2 if i == 2 else .8 if i == 1 else 1.))
-    y = y / loud(y) + roll / loud(roll) * (.35 + .75 * far)
+    y = y / loud(y) * SOFTER + roll / loud(roll) * (.35 + .75 * far)
     size = 2 ** int(np.ceil(np.log2(2 * n))); f = np.fft.rfftfreq(size, 1 / R); k = f / 1000
     loss = metres / 100 * (.35 * k + .55 * k ** 1.55 + 1.9 * np.sqrt(np.maximum(k, .02)))
     y = np.fft.irfft(np.fft.rfft(y, size) * db(-np.minimum(90, loss)), size)[:n]
@@ -159,7 +160,7 @@ def travel(i, v, metres):
         at = rng.exponential(spread) + .0012
         if at < .49: ir[int(at * R)] += rng.normal() * min(1.3, .35 + metres / 280) * np.exp(-at / (spread * 2.2)) / np.sqrt(hits) * 1.3
     ir = hp(ir, 260); ir[0] += 1.
-    return match(fftconvolve(y, ir)[:n], .255)
+    return match(fftconvolve(y, ir)[:n], .255 * (.66 + .30 * far))
 for i in range(3):
     for name, metres in (("mid", 65), ("far", 140), ("dist", 270)):
         for v in range(3): make(f"rifles/{name}{i}{'abc'[v]}", lambda: travel(i, v, metres), .5)
@@ -181,6 +182,9 @@ for place in TAILS:
     for v in range(3): make(f"rifles/tail_{place}{v}", lambda: tail(place, v), .6)
 
 # --- A round going past ---------------------------------------------------
+def rip(y, k, f):
+    """The tearing edge of a shot: everything bright, gone in a few hundredths of a second."""
+    z = hp(y, f) * np.exp(-secs(len(y) / R + .01)[:len(y)] / k)[:, None]; return z / np.abs(z).max()
 def snap(close, v):
     """The same kind of front, heard from under the bullet's path, with the trees answering."""
     d = .6; t = secs(d); y = rip(cut(NEAR, ("mosin", "savage", "mosin")[v], v, d), .010, 1100)
