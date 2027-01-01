@@ -68,9 +68,12 @@ func run()->void:
 	for gun in 3:
 		var tops:=[]
 		for muzzle in 3:
-			# The takes differ in peak, so this compares energy. At full volume the limiter holds the loudest down.
-			await listen(.3,func():audio.fire(Vector3(0,0,-.4),Vector3.ZERO,gun,true,muzzle))
-			tops.append(energy)
+			# The takes differ in peak, so this compares the energy of four shots. At full volume the limiter holds the loudest down.
+			var sum:=0.
+			for turn in 4:
+				await listen(.3,func():audio.fire(Vector3(0,0,-.4),Vector3.ZERO,gun,true,muzzle))
+				sum+=energy*.25
+			tops.append(sum)
 		print("Rifle ",gun," own energy: plain, suppressed, braked ",tops)
 		expect(tops[1]<tops[0]*.72 and tops[2]>tops[0]*.88,"muzzle devices %s"%[tops])
 	for d in [40.,150.]:
