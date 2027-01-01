@@ -16,6 +16,13 @@ var last_hour:float=-8
 var winter:=false
 var flakes:=GPUParticles3D.new()
 var post:=ShaderMaterial.new()
+# Cloud cover, direct light, sky light and shadow depth for clear, mist and rain.
+const COVER=[.30,.62,1.]
+const DIRECT=[2.50,1.72,.72]
+const DIFFUSE=[.46,.56,.70]
+const SHADOW=[1.,.80,.45]
+# Haze close by, and what stands in for it where the graphics setting leaves it out.
+const AIR=[.0004,.0014,.0012]
 
 func _ready()->void:
 	var world:=WorldEnvironment.new()
@@ -25,10 +32,20 @@ func _ready()->void:
 	env.sky.process_mode=Sky.PROCESS_MODE_REALTIME
 	sky.shader=preload("res://shaders/sky.gdshader")
 	env.sky.sky_material=sky
+	var heaps:=FastNoiseLite.new()
+	heaps.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH;heaps.seed=41
+	heaps.frequency=.0068;heaps.fractal_octaves=5;heaps.fractal_gain=.52
+	heaps.domain_warp_enabled=true;heaps.domain_warp_amplitude=26.;heaps.domain_warp_frequency=.011
+	var billow:=NoiseTexture2D.new()
+	billow.width=512;billow.height=512;billow.seamless=true;billow.generate_mipmaps=true
+	billow.noise=heaps
+	sky.set_shader_parameter("billow",billow)
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled=true
-	env.fog_sky_affect=.23
+	env.fog_sky_affect=.14
+	# Room above plain white, so that bright grass, snow and cloud keep their colour.
+	env.tonemap_white=2.1
 	add_child(sun);add_child(moon)
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_normal_bias=.91
@@ -37,25 +54,25 @@ func _ready()->void:
 	sun.directional_shadow_blend_splits=true
 	sun.directional_shadow_split_1=.24
 	sun.light_angular_distance=.48
-	sun.light_volumetric_fog_energy=1.55
+	sun.light_volumetric_fog_energy=.16
 	env.ambient_light_sky_contribution=.38
 	env.ssao_light_affect=.18
 	env.ssil_intensity=1.38
 	env.ssil_radius=3.15
 	env.fog_sun_scatter=.10
-	env.fog_aerial_perspective=.35
+	env.fog_aerial_perspective=.12
 	env.fog_height=-1.
 	env.fog_height_density=.021
 	env.volumetric_fog_length=80.
 	env.volumetric_fog_detail_spread=2.3
-	env.volumetric_fog_ambient_inject=.10
-	env.volumetric_fog_anisotropy=.62
+	env.volumetric_fog_ambient_inject=.12
+	env.volumetric_fog_anisotropy=.25
 	env.volumetric_fog_sky_affect=.33
 	env.volumetric_fog_temporal_reprojection_amount=.78
-	env.glow_intensity=.14
-	env.glow_hdr_luminance_cap=1.84
+	env.glow_intensity=.05
+	env.glow_hdr_luminance_cap=2.6
 	env.glow_bloom=0.
-	env.glow_hdr_threshold=1.34
+	env.glow_hdr_threshold=2.0
 	dust_motes()
 	moon.light_color=Color("95bdf1")
 	moon.directional_shadow_max_distance=72
@@ -142,7 +159,8 @@ func dust_motes()->void:
 func settings(v:Dictionary,w:int)->void:
 	haze=v.fog
 	weather=w
-	sky.set_shader_parameter("wet",1.0 if w==2 else 0.0)
+	sky.set_shader_parameter("cover",minf(1.,COVER[w]+(.16 if winter else 0.)))
+	sun.shadow_opacity=SHADOW[w]
 	flakes.emitting=winter;flakes.visible=winter
 	flakes.amount_ratio=1. if w==2 else .16
 	sky.set_shader_parameter("clouds",float(v.cloud))
@@ -152,12 +170,12 @@ func settings(v:Dictionary,w:int)->void:
 	rain.amount=[320,640,1040,1510][v.rain]
 	rain.emitting=w==2 and !winter
 	env.volumetric_fog_enabled=haze
-	env.volumetric_fog_density=.0028 if w==0 else .0062
+	env.volumetric_fog_density=AIR[w]
 	pollen.amount_ratio=[0.,.28,.73,1.][v.surface]
 	last_hour=-8
 
 func update(hour:float,pos:Vector3)->void:
-	env.volumetric_fog_density=(.0028*lerpf(.4,1.,thin) if weather==0 else .0062)
+	env.volumetric_fog_density=AIR[weather]
 	if weather==2:rain.position=pos+Vector3.UP*9
 	pollen.position=pos
 	if winter:flakes.position=pos+Vector3.UP*5.
@@ -169,15 +187,36 @@ func update(hour:float,pos:Vector3)->void:
 	var dusk:=1-smoothstep(.025,.47,absf(dir.y))
 	sky.set_shader_parameter("sunlight",dir)
 	sun.look_at(-dir,Vector3.UP);moon.look_at(dir,Vector3.UP)
-	var amber:=1.-smoothstep(.11,.78,absf(dir.y))
-	sun.light_color=Color("fff1dc").lerp(Color("ffb273"),amber)
-	if winter:sun.light_color=sun.light_color.lerp(Color("dfe9fb"),.62-.3*amber)
+	# Low light travels through more air: weaker, and redder toward the horizon.
+	var amber:=1.-smoothstep(.04,.72,absf(dir.y))
+	sun.light_color=Color("fff0da").lerp(Color("ffa25e"),amber)
+	if winter:sun.light_color=sun.light_color.lerp(Color("f0efec"),.50-.35*amber)
+	if weather==2:sun.light_color=sun.light_color.lerp(Color("dfe6ec"),.8)
 	pollen.emitting=daylight>.3 and weather==0 and !winter
-	sun.light_energy=daylight*(2.75 if weather!=2 else .94)*(.60 if winter else 1.)
-	moon.light_energy=(1-daylight)*(.30 if winter else .53)
+	sun.light_energy=daylight*DIRECT[weather]*(.60 if winter else 1.)
+	var dark:=1.-daylight
+	moon.light_energy=dark*(.27 if winter else .58)*[1.,.7,.35][weather]
 	moon.shadow_enabled=sun.shadow_enabled and daylight<.16
-	env.ambient_light_color=Color("7c97c4").lerp(Color("b9c6cf"),daylight)
-	env.ambient_light_energy=lerpf(.26,.44,daylight)*(.80 if winter else 1.)
-	env.fog_light_color=Color("586d89").lerp(Color("b4c3c8"),daylight).lerp(Color("f4b485"),dusk*.61)
-	env.fog_light_energy=lerpf(.22,.62,daylight)
-	env.fog_density=(.0012 if haze else .0026)*thin+(1-daylight)*.0018*thin+(.0024 if weather==2 else .0038 if weather==1 else 0.0)+dusk*.001*thin
+	moon.shadow_opacity=SHADOW[weather]
+	post.set_shader_parameter("dark",smoothstep(.72,1.,dark))
+	# Somebody lights the lamps as the light goes.
+	var lit:=smoothstep(.50,.80,dark)
+	for lamp in get_tree().get_nodes_in_group("lantern"):
+		lamp.light_energy=3.4*lit;lamp.visible=lit>0.
+		lamp.get_meta("flame").emission_energy_multiplier=2.4*lit
+	env.ambient_light_color=Color("7d8ea8").lerp(Color("b6c1cb"),daylight)
+	env.ambient_light_energy=lerpf(.37 if winter else .44,DIFFUSE[weather],daylight)*(.80 if winter else 1.)+dusk*lerpf(.36*smoothstep(-.52,-.05,dir.y),.26,daylight)
+	# Haze takes the cool colour of the sky, and glows only toward a low sun.
+	env.fog_light_color=Color("48566a").lerp(Color("9fb0bf"),daylight).lerp(Color("a89f9f"),dusk*.35*daylight)
+	if weather==2:env.fog_light_color=Color("454f5c").lerp(Color("a9b1b7"),daylight)
+	env.fog_light_energy=lerpf(.20,[.62,.56,.56][weather],daylight)
+	# Under closed cloud the evening comes early.
+	if weather==2:
+		var early:=1.-.42*(1.-smoothstep(.0,.36,absf(dir.y)))*daylight
+		env.ambient_light_energy*=early;env.fog_light_energy*=early
+	env.fog_sun_scatter=(.002+.012*dusk*daylight)*[1.,.6,.1][weather]
+	env.fog_density=.00042+dark*(.0017 if winter else .0009)+[0.,.0055,.0040][weather]+dusk*.00012+(0. if haze else AIR[weather]*.6)
+	# Cold air drains into the dips and lies over the water until the sun is up.
+	var dawn:=smoothstep(4.2,5.6,hour)*(1.-smoothstep(6.9,8.6,hour))
+	env.fog_height=lerpf(-1.,-.1,dawn)
+	env.fog_height_density=[.006,.021,.021][weather]+[.022,.10,.03][weather]*dawn+.010*dark

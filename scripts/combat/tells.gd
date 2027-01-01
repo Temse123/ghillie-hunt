@@ -1,8 +1,8 @@
 class_name Tells
 extends Node3D
-# What a shooter gives away: sun on a scope, dust or snow under a low muzzle, and
-# thrown stones. All of it follows from things every machine already knows, so it
-# looks the same on every quality preset and shows nobody that is not in view.
+# What a shooter gives away: sun on a scope, dust or snow under a low muzzle
+# (impacts.gd draws it) and thrown stones. All of it follows from things every
+# machine already knows, so it looks the same on every quality preset and shows nobody that is not in view.
 const Stone=preload("res://scripts/combat/stone.gd")
 const F=preload("res://scripts/world/forge.gd")
 const REACH=320.
@@ -10,24 +10,17 @@ var game
 var session
 var field
 var sparks:Dictionary={}
-var puffs:Array=[]
+var impacts:=Impacts.new()
 var stones:=Stone.new()
 var pebbles:Array=[]
 var ray:=PhysicsRayQueryParameters3D.new()
 static var star:Texture2D=make_star()
-static var soft:GradientTexture2D=make_soft()
 
 func setup(g)->void:
 	game=g;session=g.session;field=g.field
 	ray.collision_mask=1
+	add_child(impacts);impacts.setup(field,session)
 
-static func make_soft()->GradientTexture2D:
-	var t:=GradientTexture2D.new();var g:=Gradient.new()
-	g.offsets=PackedFloat32Array([0.,.35,1.])
-	g.colors=PackedColorArray([Color(1,1,1,.9),Color(1,1,1,.42),Color(1,1,1,0)])
-	t.gradient=g;t.fill=GradientTexture2D.FILL_RADIAL;t.fill_from=Vector2(.5,.5);t.fill_to=Vector2(1,.5)
-	t.width=64;t.height=64
-	return t
 # A small bright core with two faint streaks, as glass flashes in the sun.
 static func make_star()->Texture2D:
 	var img:=Image.create(64,64,false,Image.FORMAT_RGBA8)
@@ -102,15 +95,6 @@ func _process(dt:float)->void:
 		s.scale=Vector3.ONE*(.18+far*.025)/sqrt(maxf(1.,game.cam.power))*(.6+.4*a)
 		s.mesh.material.albedo_color=Color(1.,.95,.82,clampf(a*flicker,0.,1.))
 		s.show()
-	for i in range(puffs.size()-1,-1,-1):
-		var p:Dictionary=puffs[i]
-		p.age+=dt
-		if p.age>p.life:
-			p.node.queue_free();puffs.remove_at(i);continue
-		var t:float=p.age/p.life
-		p.node.position+=(p.vel*exp(-p.age*3.2)+p.wind*.5*minf(1.,p.age*1.6))*dt
-		p.node.scale=Vector3.ONE*lerpf(p.size*.35,p.size,1.-pow(1.-t,3.))
-		p.node.transparency=1.-pow(1.-t,1.3)*smoothstep(0.,.05,t+.01)
 
 func _physics_process(dt:float)->void:
 	if stones.flying.is_empty():return
@@ -122,31 +106,10 @@ func _physics_process(dt:float)->void:
 		if p.left<=0.:p.node.queue_free();pebbles.remove_at(i)
 
 func shot(a:Array)->void:
-	var from:Vector3=a[2]
-	var line:Vector3=a[3]
-	var floor_y:float=field.floor_at(from.x,from.z)
-	var low:=from.y-floor_y
-	if low>.8 or field.water_distance(from.x,from.z)<.8:return
-	var snow:bool=field.winter and field.sheltered(from.x,from.z)<.55
-	var wet:bool=int(session.rules.weather)==2 and !field.winter
-	if wet:return
-	var gust:Vector3=a[5] if a.size()>5 else Vector3.ZERO
-	var tone:=Color(.97,.98,1.,.95) if snow else Color(.72,.63,.48,.8)
-	var rng:=RandomNumberGenerator.new();rng.seed=a[4]
-	var share:=1.-smoothstep(.45,.8,low)
-	for i in 14:
-		var out:=line*rng.randf_range(.9,2.3)+Vector3(rng.randf_range(-.4,.4),0.,rng.randf_range(-.4,.4))
-		var at:=Vector3(from.x+out.x,0.,from.z+out.z);at.y=field.floor_at(at.x,at.z)+.06
-		var quad:=QuadMesh.new();quad.size=Vector2.ONE
-		var m:=StandardMaterial3D.new()
-		m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED;m.billboard_keep_scale=true
-		m.albedo_texture=soft;m.albedo_color=Color(tone,tone.a*(.55+.45*share));m.roughness=1.;m.shading_mode=BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		m.proximity_fade_enabled=true;m.proximity_fade_distance=.5
-		quad.material=m
-		var node:=F.instance(self,quad,at)
-		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.transparency=1.
-		puffs.append({"node":node,"age":-rng.randf()*.05,"life":rng.randf_range(.9,1.7),"size":rng.randf_range(.7,1.4)*(1.2 if snow else 1.),"vel":line*rng.randf_range(.6,2.2)+Vector3(rng.randf_range(-.7,.7),rng.randf_range(.8,2.4),rng.randf_range(-.7,.7)),"wind":gust})
+	impacts.note_shot(a)
+	impacts.muzzle(a)
+func impact(a:Array)->void:impacts.bullet(a)
+func stone_land(at:Vector3)->void:impacts.pebble(at)
 
 func throw_stone(a:Array)->void:
 	var s:=stones.launch(a[0],a[1],a[2])
@@ -157,7 +120,7 @@ func throw_stone(a:Array)->void:
 
 func clear()->void:
 	stones.flying.clear()
-	for list in [puffs,pebbles]:
-		for p in list:p.node.queue_free()
-		list.clear()
+	for p in pebbles:p.node.queue_free()
+	pebbles.clear()
+	impacts.clear()
 	for s in sparks.values():s.hide();s.set_meta("a",0.)

@@ -248,7 +248,9 @@ func build(r:Dictionary,draw:bool=true)->void:
 				step_start=Time.get_ticks_usec()
 	grove_points.clear()
 	if draw:bake_shade()
-	if plan:preload("res://scripts/world/hamlet.gd").new().build(self)
+	if plan:
+		preload("res://scripts/world/hamlet.gd").new().build(self)
+		if draw:lanterns()
 	else:
 		for point in CABINS:
 			if point.length()<radius-6:landmark(point)
@@ -766,6 +768,50 @@ func clear_at(pt:Vector2)->bool:
 		for l in landmarks:
 			if pt.distance_to(l)<6:return false
 	return water_distance(pt.x,pt.y)>3.1
+
+# Oil lamps burn at night in the hall and in every second building. They hang in
+# the same places for everyone and light the room, not the field: the lamp ends
+# at the walls. The dark buildings between them stay a hiding place.
+func lanterns()->void:
+	var glass:=StandardMaterial3D.new()
+	glass.albedo_color=Color("3a2a16");glass.roughness=.3
+	glass.emission_enabled=true;glass.emission=Color("ffab52");glass.emission_energy_multiplier=0.
+	var f=F.new()
+	f.finish=F.STEEL
+	f.lathe([Vector2(.10,.012),Vector2(.095,.045),Vector2(.065,.062),Vector2(.060,.040)],Vector2.ZERO,Color("3d403c"),14)
+	f.lathe([Vector2(-.070,.045),Vector2(-.076,.064),Vector2(-.115,.064),Vector2(-.122,.05)],Vector2.ZERO,Color("3d403c"),14)
+	for i in 4:
+		var side:=Vector2.from_angle(i*PI*.5+.4)*.052
+		f.rod(Vector3(side.x,side.y,-.07),Vector3(side.x,side.y,.066),.005,Color("3d403c"))
+	var frame:Mesh=f.bake(F.fabric())
+	var flame:=SphereMesh.new();flame.radius=.034;flame.height=.115;flame.radial_segments=12;flame.rings=6;flame.material=glass
+	for i in plan.boxes.size()-plan.towers.size():
+		if i%2 and i>0:continue
+		var b:=plan.boxes[i]
+		var ground:=floor_at(b.x,b.y)
+		# The hall has two floors, and its upper one sits lower under a flat roof.
+		for level in ([2.42,5.55] if i==0 else [2.3]):
+			# A long room gets two, so that no light has to reach through a wall.
+			var along:=Vector2(maxf(b.z-b.w,0.),maxf(b.w-b.z,0.))
+			var spots:Array[Vector2]=[Vector2.ZERO]
+			if along.length()>1.:
+				along=along.normalized()*maxf(b.z,b.w)*.5
+				spots=[along,-along]
+			for at in spots:
+				var hook:=Node3D.new();hook.position=Vector3(b.x+at.x,ground+level,b.y+at.y)
+				base.add_child(hook)
+				F.instance(hook,frame).rotation.x=-PI*.5
+				var spark:=F.instance(hook,flame)
+				spark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var cord:=CylinderMesh.new();cord.top_radius=.005;cord.bottom_radius=.005;cord.radial_segments=5;cord.rings=0
+				cord.height=(.55 if i==0 else (3.5 if i>=FieldPlan.FARM else 2.75)+minf(b.z,b.w)*.72-level)
+				var line:=StandardMaterial3D.new();line.albedo_color=Color("2b2620");cord.material=line
+				F.instance(hook,cord,Vector3.UP*(.10+cord.height*.5))
+				var glow:=OmniLight3D.new()
+				glow.light_color=Color("ffc689");glow.omni_range=minf(minf(b.z,b.w)+1.1,6.5);glow.omni_attenuation=1.1
+				glow.light_specular=.25;glow.light_volumetric_fog_energy=0.;glow.light_energy=0.;glow.visible=false
+				glow.position.y=-.05;glow.add_to_group("lantern");glow.set_meta("flame",glass)
+				hook.add_child(glow)
 
 # A random place to arrive, well inside the edge.
 func anywhere()->Vector2:

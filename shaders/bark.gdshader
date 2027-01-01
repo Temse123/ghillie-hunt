@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
+#include "res://shaders/breeze.gdshaderinc"
+#include "res://shaders/habit.gdshaderinc"
 #include "res://shaders/relief.gdshaderinc"
 #include "res://shaders/snow.gdshaderinc"
 uniform sampler2D base_d:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -9,13 +11,19 @@ uniform bool boulder=false;
 uniform float rain=0.;
 uniform float motion=1.;
 varying vec3 pos;
-varying float tint;
+varying vec3 tint;
+varying flat float age;
 void vertex(){
  pos=VERTEX;
- vec3 w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
- tint=.94+.13*sin(MODEL_MATRIX[3].x*14.+MODEL_MATRIX[3].z);
- float wind=min(1.,max(0.,VERTEX.y*.105));
- VERTEX.x+=wind*wind*motion*.085*sin(TIME*1.28+dot(w.xz,vec2(.23,.25)));
+ vec2 root=MODEL_MATRIX[3].xz;
+ vec3 h=chance(root+.71);
+ // Some trunks are pale and dry, others dark and long overgrown.
+ tint=mix(vec3(.86,.88,.90),vec3(1.12,1.05,.96),h.x)*(.90+.18*h.y);
+ age=h.z;
+ if(!boulder){
+  vec3 move=sway(VERTEX,root);
+  VERTEX=habit(VERTEX,root)+transpose(mat3(MODEL_MATRIX))*move*motion;
+ }
 }
 void fragment(){
  vec3 c=texture(base_d,UV).rgb;
@@ -31,8 +39,8 @@ void fragment(){
  float cells=texture(base_arm,UV*.23+.37).g+.6*texture(base_d,UV*.41).g;
  float damp=1.-smoothstep(.15,2.6,pos.y+cells*1.1);
  float moss=clamp(damp*.85+.55*max(0.,dot(smooth_n,flank))*(1.-smoothstep(1.5,5.,pos.y))+(boulder?.44:.5)*smoothstep(.25,.95,skyward),0.,1.);
- moss*=smoothstep(.44,.72,cells*.62+arm.r*.34);
- float lichen=smoothstep(.70,.80,texture(base_d,UV*.67+.19).r+cells*.33)*(1.-moss)*smoothstep(.5,2.5,pos.y);
+ moss*=smoothstep(.44,.72,cells*.62+arm.r*.34+(boulder?0.:.16*(age-.45)));
+ float lichen=smoothstep(.70,.80,texture(base_d,UV*.67+.19).r+cells*.33+(boulder?0.:.12*(.5-age)))*(1.-moss)*smoothstep(.5,2.5,pos.y);
  vec3 rind=c*COLOR.rgb*tint*(boulder?1.18:1.02);
  rind=mix(rind,vec3(dot(rind,vec3(.3,.59,.11))),boulder?.1:.16)*(boulder?vec3(1.13,1.,.80):vec3(1.10,.98,.84));
  rind=mix(rind,vec3(.27,.29,.23)*(.6+c.g),lichen*.42);

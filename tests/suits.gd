@@ -33,6 +33,7 @@ func run()->void:
 	print("SUITS PASS ",part)
 	g.quit_game()
 func stage()->void:
+	await g.open_field()
 	g.menu.open_loadout();g.menu.panel("")
 	g.set_process(false)
 	g.hud.hide()
@@ -40,7 +41,7 @@ func stage()->void:
 	g.field.plants.grass.set_shader_parameter("preview",false)
 	g.cam.keep_aspect=Camera3D.KEEP_HEIGHT
 func outdoors(list:Array)->void:
-	stage()
+	await stage()
 	var p:=Vector3(.65,g.field.floor_at(.65,0.),0.)
 	g.preview([0,0,-1],false)
 	var pair:=[g.preview_body,g.Body.new()]
@@ -64,7 +65,7 @@ func outdoors(list:Array)->void:
 				pair[j].pose(.5,0.,0.,-.1,false,false,j==0,0.)
 			await capture("field-"+sky[0]+"-"+str(skin))
 func rifles(list:Array)->void:
-	stage()
+	await stage()
 	g.preview([0,0,-1],true)
 	g.showroom(.1)
 	var p:Vector3=g.studio.position

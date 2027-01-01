@@ -2,6 +2,8 @@ class_name Foliage
 extends RefCounted
 const F=preload("res://scripts/world/forge.gd")
 var rng:=RandomNumberGenerator.new()
+# Extra detail draws from its own numbers and leaves every older shape as it was.
+var twist:=RandomNumberGenerator.new()
 var leaf:=ShaderMaterial.new()
 var grass:=ShaderMaterial.new()
 var meshes:Array=[]
@@ -17,6 +19,42 @@ const M=preload("res://scripts/world/materials.gd")
 var bark:=M.surface("pine_bark","2k")
 var rock:=M.surface("mossy_rock","1k",true)
 var wind:=1.
+const Air=preload("res://scripts/combat/wind.gd")
+const Suit=preload("res://scripts/world/ghillie.gd")
+# Communities that take turns across the field, each with an atlas tile for every
+# card of a clump: lush meadow, seeding grass, flowers and umbels, tired hay, and in
+# the shade of trees wood-rush with moss, then sedge with fern. tools/sward.mjs
+# lists the tiles.
+const SWARD=[9,0,1,11,10, 3,9,8,0,1, 1,15,11,9,0, 12,3,8,9,14, 13,10,0,4,13, 10,13,4,0,10]
+const PETALS=[Color("dfb92c"),Color("b5503a"),Color("6f7fb5"),Color("e6e1d0")]
+static var drifts:Texture2D
+# Where the gusts have got to. Kept by adding up the wind, so a change of heading
+# or strength bends their course and never makes them jump.
+var gusts:=Vector2.ZERO
+var air:=Vector2.ZERO
+var flutter:=0.
+var blown:=-1
+# Holds the wind where it is. Only tests set it.
+var becalmed:=false
+
+# Hue, dryness, kind and height, each with its own grain. A fixed seed, so all
+# players walk through the same field.
+static func drift_map()->Texture2D:
+	if drifts:return drifts
+	var layers:=[]
+	for i in 4:
+		var n:=FastNoiseLite.new()
+		n.seed=811+i*37
+		n.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency=[.022,.040,.034,.075][i]
+		n.fractal_octaves=[3,3,2,2][i]
+		layers.append(n.get_seamless_image(256,256).get_data())
+	var data:=PackedByteArray()
+	data.resize(256*256*4)
+	for i in 256*256:
+		for k in 4:data[i*4+k]=layers[k][i]
+	drifts=ImageTexture.create_from_image(Image.create_from_data(256,256,false,Image.FORMAT_RGBA8,data))
+	return drifts
 
 func _init(map:int)->void:
 	rng.seed=272+map
@@ -26,11 +64,32 @@ func _init(map:int)->void:
 	grass.shader=preload("res://shaders/meadow.gdshader")
 	grass.set_shader_parameter("sheet",preload("res://assets/pbr/meadow.png"))
 	grass.set_shader_parameter("sheet_n",preload("res://assets/pbr/meadow_n.png"))
-	var c:Color=[Color(1.,1.,1.),Color(.78,.93,.82),Color(1.32,1.03,.70),Color(.95,1.02,.80)][map]
+	grass.set_shader_parameter("drifts",drift_map())
+	grass.set_shader_parameter("sward",PackedFloat32Array(SWARD))
+	grass.set_shader_parameter("petals",PackedColorArray(PETALS))
+	var c:Color=[Color(1.,1.,1.),Color(.78,.93,.82),Color(1.32,1.03,.70),Color(.98,1.01,.90)][map]
+	twist.seed=9041+map
 	meshes=[tree(false,false,map),tree(true,false,map),tree(false,true,map),shrub(map),stone(),log_mesh(),tuft(c),fern(c),flowers(),litter(),bracken(c,map),vine(map),distant()]
 	if map==3:meshes.append(golden())
 func react(p:Vector3)->void:
 	leaf.set_shader_parameter("walker",p)
+	if becalmed or blown==Engine.get_process_frames():return
+	breathe((Engine.get_main_loop() as SceneTree).root.get_process_delta_time())
+	blown=Engine.get_process_frames()
+# Plants and suits take the very wind that carries the bullets. It eases in by time
+# and not by frame, so it looks alike at any frame rate.
+func breathe(dt:float)->void:
+	var now:=Vector2(Air.now.x,Air.now.z)
+	air=air.lerp(now,1.-exp(-dt*2.2)) if blown>=0 else now
+	gusts+=air*1.8*dt
+	var force:=clampf(air.length()/8.,0.,1.)
+	flutter=fmod(flutter+dt*(.55+1.5*force),TAU)
+	# In still air the field barely stirs, as the loose ends of the suits do.
+	var push:=(air.normalized() if air.length()>.05 else Vector2(.9,.4))*maxf(.05,pow(force,.7))
+	var gale:=Vector4(push.x,push.y,gusts.x,gusts.y)
+	for mat:ShaderMaterial in [leaf,grass,bark,rock,Suit.cloth(),Suit.cloth(true)]+Suit.yarns.values():
+		mat.set_shader_parameter("gale",gale)
+		mat.set_shader_parameter("flutter",flutter)
 func climate(wet:bool)->void:
 	for mat in [leaf,grass,bark,rock]:
 		mat.set_shader_parameter("rain",1. if wet else 0.)
@@ -41,7 +100,10 @@ func leafy(needle:bool)->Rect2:
 	if needle:return Rect2((i+.12)*.25,.5+.012,.19,.488)
 	return Rect2((i+.17)*.25,.02,.165,.48)
 func herb(i:int,inset:float=0.)->Rect2:
-	return Rect2((i%4+inset)*.25+.001,(i/4)*.5+.002,(1.-2.*inset)*.25-.002,.497)
+	return Rect2((i%4+inset)*.25+.001,(i/4)*.2+.0008,(1.-2.*inset)*.25-.002,.1988)
+# A card whose tile the shader picks by where the clump stands.
+func plot(slot:int)->Rect2:
+	return Rect2(slot+.004,2.004,.992,.994)
 func radial(a:float)->Vector3:return Vector3(cos(a),0,sin(a))
 
 func tree(pine:bool,sapling:bool,map:int)->Mesh:
@@ -73,6 +135,8 @@ func tree(pine:bool,sapling:bool,map:int)->Mesh:
 	var mesh:=ArrayMesh.new()
 	trunk.attach(mesh,bark,.036,.018)
 	crown.attach(mesh,leaf,.05,.024)
+	# Room for the crowns that grow wider or taller than the model.
+	mesh.custom_aabb=mesh.get_aabb().grow(.8)
 	shade(mesh,trunk,crown)
 	return mesh
 
@@ -117,6 +181,18 @@ func conifer(trunk,crown,tone:Color,lean:Vector3,h:float)->void:
 
 func broadleaf(trunk,crown,tone:Color,lean:Vector3,h:float,sapling:bool,map:int)->void:
 	var up:=Vector3.UP
+	# A few boughs have died and stand bare between the living ones.
+	for i in 5:
+		var y:=twist.randf_range(2.9,6.8)
+		var d:=radial(i*2.4+twist.randf()*1.6)
+		var root:=up*y+lean*(.18*y/h+.32*y*y/h/h)
+		var end:=root+d*twist.randf_range(.9,1.9)+up*twist.randf_range(.1,.9)
+		var mid:=root.lerp(end,.5)+d.cross(up)*twist.randf_range(-.16,.16)+up*twist.randf_range(-.05,.12)
+		var grey:=tone.lerp(Color(.95,.95,.92),.4)
+		trunk.limb([root-d*.1,mid,end],[.042,.024,.004],6,grey,i%2==0)
+		for j in 3:
+			var from:=mid.lerp(end,j*.32)
+			trunk.limb([from,from+(d.rotated(up,twist.randf_range(-1.1,1.1))+up*twist.randf_range(-.2,.6))*twist.randf_range(.22,.5)],[.012,.002],4,grey,false)
 	var count:=13 if !sapling else 15
 	var heart:=up*5.6+lean*.3
 	for i in count:
@@ -262,7 +338,7 @@ func litter()->Mesh:
 		var start:=radial(rng.randf()*TAU)*sqrt(rng.randf())*.78+Vector3.UP*rng.randf_range(.006,.02)
 		var size:=rng.randf_range(.062,.105)
 		var cell:=rng.randi_range(0,15)
-		var window:=Rect2(.75+(cell%4)*.0625,.5+(cell/4)*.125,.0625,.125)
+		var window:=Rect2(.75+(cell%4)*.0625,.2+(cell/4)*.05,.0625,.05)
 		var lift:=Vector3.UP*rng.randf_range(-.004,.03)
 		var tone:=rng.randf_range(.62,1.)
 		chips.card(start,start+d*size+lift,d.cross(Vector3.UP).normalized()*size*.48+Vector3.UP*rng.randf_range(-.012,.012),window,start-Vector3.UP,Color(tone,tone*.94,tone*.86,.01),rng.randf_range(-.5,.35),rng.randf_range(0.,.13),2)
@@ -285,19 +361,24 @@ func tuft(c:Color)->Mesh:
 		var high:float=[1.158,1.04,.94,1.10,.82][i]
 		var tip:=foot+d*rng.randf_range(.06,.27)+Vector3.UP*high
 		var tone:=rng.randf_range(.84,1.12)
-		blades.card(foot,tip,side*rng.randf_range(.25,.33),herb([0,1,3,0,2][i]),foot-Vector3.UP*1.4,Color(c.r*tone*.5,c.g*tone*.5,c.b*tone*.5,.45),.16,.03,3)
+		blades.card(foot,tip,side*rng.randf_range(.25,.33),plot(i),foot-Vector3.UP*1.4,Color(c.r*tone*.5,c.g*tone*.5,c.b*tone*.5,.45),.16,.03,3,.64)
 	# A few free blades catch the light close up.
 	for i in 6:
 		var d:=radial(i*2.399+.8)
 		var foot:=d*rng.randf_range(.025,.30)-Vector3.UP*.055
 		var side:=d.cross(Vector3.UP)*rng.randf_range(.0028,.0052)
 		var tip:=foot+d*rng.randf_range(.12,.42)+Vector3.UP*rng.randf_range(.55,1.08)
-		var tone:=Color("66703c").lerp(Color("a39c62"),rng.randf()*.7)*c
+		var tone:=Color("646b45").lerp(Color("a89d72"),rng.randf()*.8)*c
 		tone.a=1.
 		var k:int=blades.vertices.size()
+		# Two of them have snapped, and the end hangs over the break.
+		var crack:=.5 if i==1 else .75 if i==4 else 1.
+		var crease:=foot.lerp(tip,crack)+(Vector3.UP*.07-d*.13)*4.*crack*(1.-crack)
+		if crack<1.:tip=crease+d.rotated(Vector3.UP,twist.randf_range(-1.,1.))*.24+Vector3.DOWN*twist.randf_range(.02,.2)
 		for j in 4:
 			var t:=j/4.
 			var p:=foot.lerp(tip,t)-d*.13*(4.*t*(1.-t))+Vector3.UP*.07*(4.*t*(1.-t))
+			if crack<1.:p=foot.lerp(crease,t/crack) if t<=crack else crease.lerp(tip,(t-crack)/(1.-crack))
 			for edge in [-1.,1.]:
 				blades.point(p+side*edge*(1.-t*.55),(d*.3+Vector3.UP+side.normalized()*.4*edge).normalized(),Vector2(.5+.5*edge,t),tone.darkened(.5*(1.-t)))
 		blades.point(tip,(d*.45+Vector3.UP).normalized(),Vector2(.5,1.),tone.lightened(.08))
@@ -305,7 +386,7 @@ func tuft(c:Color)->Mesh:
 		blades.near.append_array(PackedInt32Array([k+6,k+8,k+7]))
 		blades.half.append_array(PackedInt32Array([k,k+4,k+1,k+4,k+5,k+1,k+4,k+8,k+5]))
 	var mesh:=ArrayMesh.new()
-	blades.attach(mesh,grass,.024,.011)
+	blades.attach(mesh,grass,.022,.010)
 	return mesh
 
 func fern(c:Color)->Mesh:
@@ -323,21 +404,45 @@ func fern(c:Color)->Mesh:
 
 func flowers()->Mesh:
 	var data=B.new()
+	# Old numbers drawn as before, so the plants that follow keep their shape.
+	for i in 6*23:rng.randf()
 	for i in 6:
-		var root:=radial(i*2.4)*.18
-		var top:=root*1.32+Vector3.UP*rng.randf_range(.53,.96)
-		var tint:=Color("dbaa4c") if i%3!=0 else Color("ede5c9")
-		for axis in [Vector3.RIGHT,Vector3.BACK]:
-			data.blade(root,top,axis*.004,.0,Color("778b49"))
-		for j in 4:
-			var base:=root.lerp(top,.13+j*.17)
-			var dir:=radial(j*2.39+i)
-			data.blade(base,base+dir*.108+Vector3.UP*.041,dir.cross(Vector3.UP)*.025,.022,Color("677d34"))
-		for j in 11:
-			var ray:=radial(j*TAU/11)*rng.randf_range(.027,.038)
-			var w:=ray.cross(Vector3.UP)*.39
-			data.blade(top,top+ray+Vector3.UP*rng.randf_range(.004,.019),w,.004,tint,j%2==0)
-			data.blade(top-ray*.27,top+ray*.23,Vector3.UP*.006,.007,Color("c7893e"),j%3==0)
+		# A bent, leafy stem with one head: a nodding bud, an open flower or a spent one.
+		var d:=radial(i*2.4+twist.randf()*.8)
+		var side:=d.cross(Vector3.UP)
+		var root:=d*twist.randf_range(.06,.2)+Vector3.DOWN*.03
+		var high:=twist.randf_range(.34,.70)
+		var age:float=[1.,.55,0.,.8,.5,.25][i]
+		var knee:=root+d*high*.10+side*twist.randf_range(-.05,.05)+Vector3.UP*high*.55
+		var top:=knee+d*high*twist.randf_range(.12,.30)+side*twist.randf_range(-.08,.08)+Vector3.UP*high*.45
+		var green:=Color("5f6f3a").lerp(Color("7c8450"),twist.randf())
+		for axis in [side,d]:
+			data.blade(root,knee,axis*.0052,0.,green.darkened(.12))
+			data.blade(knee,top,axis*.0042,.006,green)
+		# Broad leaves round the foot, smaller ones up the stem.
+		for j in 6:
+			var low:bool=j<3
+			var base:=root.lerp(knee,.06) if low else root.lerp(knee,.35+.3*(j-3)) if j<5 else knee.lerp(top,.35)
+			var dir:=radial(j*2.39+i+twist.randf()*.5)
+			var reach:=twist.randf_range(.12,.2) if low else twist.randf_range(.06,.11)
+			data.blade(base,base+dir*reach+Vector3.UP*reach*twist.randf_range(.1,.6),dir.cross(Vector3.UP)*reach*.19,reach*.22,green.darkened(twist.randf()*.22),j%2==0)
+		# The head looks outward and up, or hangs when it is young or old.
+		var rise:float=[.35,1.,.75,.9,1.,.5][i]
+		var face:Vector3=(Vector3.UP*rise+d*twist.randf_range(.35,.95)+side*twist.randf_range(-.5,.5)).normalized()
+		var across:Vector3=face.cross(side).normalized()
+		var over:Vector3=face.cross(across)
+		var size:=lerpf(.017,.034,sin(PI*clampf(age,.12,.86)))*twist.randf_range(.85,1.2)
+		# Flat when open, closed round the heart in a bud, folded back when spent.
+		var cup:=lerpf(1.7,-.75,age)
+		var tint:=Color("d8d2bb").darkened(.05+.30*absf(age-.55))
+		for j in 8:
+			var turn:=j*TAU/8.+twist.randf_range(-.12,.12)
+			var ray:Vector3=across*cos(turn)+over*sin(turn)
+			var tip:Vector3=top+(ray+face*cup).normalized()*size*twist.randf_range(.82,1.1)
+			data.blade(top+ray*.003,tip,face.cross(ray)*size*.30,size*.16,Color(tint,.9),j%2==0)
+		var heart:=Color("8a6a30").darkened(.35*age)
+		for axis in [across,over]:data.blade(top-axis*size*.3+face*.002,top+axis*size*.3+face*.002,face.cross(axis)*size*.26,size*.12,heart)
+		data.blade(top-face*size*.42,top,across*size*.2,0.,green.darkened(.2),false)
 	var mesh:=ArrayMesh.new()
 	data.attach(mesh,grass,.032)
 	return mesh
@@ -355,12 +460,12 @@ func golden()->Mesh:
 			var base:=root.lerp(top,.12+j*.14)
 			var dir:=radial(j*2.39+i)
 			data.blade(base,base+dir*rng.randf_range(.13,.21)+Vector3.UP*.05,dir.cross(Vector3.UP)*.032,.03,Color("5f7a35").lightened(.08*rng.randf()),j%2==0)
-		var tint:=Color("d9ac14").lerp(Color("e8c42a"),rng.randf())
+		var tint:=Color("cfa524").lerp(Color("dfc03c"),rng.randf())
 		for j in 17:
 			var ray:=radial(j*2.39996+i)
 			var from:=top+Vector3.DOWN*(j*.013)+ray*(.008+.0025*j)
 			var out:=ray*rng.randf_range(.026,.046)+Vector3.UP*rng.randf_range(.0,.03)
-			data.blade(from,from+out,ray.cross(Vector3.UP)*rng.randf_range(.011,.017),.006,tint.darkened(.16*rng.randf()),j%3==0)
+			data.blade(from,from+out,ray.cross(Vector3.UP)*rng.randf_range(.011,.017),.006,Color(tint.darkened(.16*rng.randf()),.8),j%3==0)
 	var mesh:=ArrayMesh.new()
 	data.attach(mesh,grass,.026,.012)
 	return mesh
@@ -374,11 +479,11 @@ func bracken(c:Color,map:int)->Mesh:
 		var root:=dir*rng.randf_range(.04,.25)+Vector3.DOWN*.032
 		var high:=rng.randf_range(.36,.74)
 		var tile:=6
-		if j%4==0:tile=3;high*=1.42
-		elif map!=0 and j%3==0:tile=4 if map==1 else 5
+		if j%4==0:tile=15 if map==3 else 3;high*=1.42
+		elif map!=0 and j%3==0:tile=4 if map==1 else 11 if map==3 else 5
 		var tone:=rng.randf_range(.76,1.12)
 		var top:=root+dir*rng.randf_range(.1,.36)+Vector3.UP*high
-		data.card(root,top,side*high*.42,herb(tile),Vector3.DOWN*.5,Color(c.r*tone*.5,c.g*tone*.5,c.b*tone*.5,.45),.18,.05,3)
+		data.card(root,top,side*high*.42,herb(tile),Vector3.DOWN*.5,Color(c.r*tone*.5,c.g*tone*.5,c.b*tone*.5,.45),.18,.05,3,.64)
 	var mesh:=ArrayMesh.new()
 	data.attach(mesh,grass,.03,.012)
 	return mesh

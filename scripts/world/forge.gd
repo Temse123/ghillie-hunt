@@ -15,6 +15,8 @@ const POLYMER=.68
 const ANODIZED=.64
 const STEEL=.6
 const WALNUT=.53
+# Metal and furniture painted to match a suit, worn back at the edges.
+const PAINT=.48
 const LENS=.4
 const NET=.3
 var finish:=1.
@@ -54,7 +56,7 @@ func dye(skin:int,matt:bool=false)->void:
 		var c:=colors[i]
 		if c.a>.35 and c.a<.45:continue
 		c=Kit.coat(skin,c)
-		if matt and c.a>.51 and c.a<.71:c.a=RUBBER
+		if matt and c.a>.51 and c.a<.71:c.a=PAINT
 		colors[i]=c
 
 var positions:=PackedVector3Array()

@@ -56,7 +56,9 @@ void fragment(){
   // Muted coatings on the outward-facing goggles and objective lens.
   vec3 reflection=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
   float sky=smoothstep(-.15,.36,reflection.y);
-  albedo=mix(vec3(.003,.007,.006),vec3(.008,.03,.024),sky);
+  // Multicoating: deep green straight on, turning violet toward the rim.
+  vec3 coat=mix(vec3(.030,.012,.034),vec3(.006,.030,.018),smoothstep(.25,.85,facing));
+  albedo=mix(coat*.30,coat,sky);
   metal=.85;spec=.27;rough=.135;
   CLEARCOAT=.11; CLEARCOAT_ROUGHNESS=.17;
   EMISSION=vec3(.005,.009,.008)*(.12+rim);
@@ -76,11 +78,29 @@ void fragment(){
    float horizon=smoothstep(-.08,.32,reflected.y+disk.y*.62);
    float edge=1.-smoothstep(.0,.039,abs(radius-.89));
    float arc=pow(max(0.,dot(normalize(disk+vec2(.001)),vec2(-.60,.80))),6.);
-   albedo=mix(vec3(.002,.004,.006),vec3(.011,.043,.059),horizon*aperture);
+   albedo=mix(vec3(.002,.004,.006),mix(vec3(.040,.018,.050),vec3(.010,.040,.044),smoothstep(.3,.9,facing)),horizon*aperture);
    metal=.87; spec=.30; rough=.116;
    CLEARCOAT=.16; CLEARCOAT_ROUGHNESS=.12;
    EMISSION=vec3(.002,.006,.009)*aperture+edge*arc*vec3(.071,.19,.16);
   }
+ }else if(tag>.45 && tag<.51){
+  // Field paint, brushed on by hand over steel, alloy or polymer: matt, a little
+  // uneven, rubbed through to dark primer and a hint of metal on corners.
+  vec2 st=uv*vec2(2.1,3.4);
+  vec3 wear=texture(steel_arm,st).rgb;
+  float speck=texture(steel_arm,uv*23.).g-.5;
+  vec2 marks=texture(steel_n,st*1.7).rg*2.-1.;
+  float fine=1.-smoothstep(.0008,.006,length(fwidth(p)));
+  float bevel=smoothstep(.10,.75,length(fwidth(object_normal)))*fine;
+  float rub=smoothstep(.42,.72,bevel*.75+.50*(wear.g-.3)+.22*length(marks))*fine;
+  float bald=smoothstep(.62,.95,rub);
+  albedo=tone*(1.+.16*(wear.g-.5)+.14*speck*fine);
+  albedo=mix(albedo,tone*.42+vec3(.010,.011,.012),rub*.60);
+  albedo=mix(albedo,vec3(.20,.21,.21),bald*.34);
+  metal=.55*bald;
+  rough=mix(.66+.14*speck,.40,rub*.8);
+  spec=.26;ao=.80+.20*wear.r;
+  bump=marks*.06*fine+vec2(speck)*.05*fine;
  }else if(tag>.51 && tag<.55){
   // The rifle stock has a continuous longitudinal grain, including the comb.
   vec2 st=vec2(p.z,p.y+p.x*.38+.009*sin(p.z*18.))*vec2(.92,3.25);
@@ -102,10 +122,13 @@ void fragment(){
   float nick=smoothstep(.54,.90,length(marks));
   float bevel=clamp(length(fwidth(object_normal))*.44,0.,1.);
   float abrasion=nick*.065+bevel*.095;
-  vec3 base=tone*(.72+.24*wear.g)+vec3(.005,.006,.007);
+  // Phosphate leaves a fine dry grain in the metal, and handling polishes it off.
+  float close_up=1.-smoothstep(.0008,.005,length(fwidth(p)));
+  float salt=(texture(steel_arm,uv*41.).g-.5)*close_up;
+  vec3 base=tone*(.72+.24*wear.g+.30*salt)+vec3(.005,.006,.007);
   albedo=mix(base,vec3(.32,.338,.34),abrasion*(anodized?.46:1.));
   metal=anodized?.62:.84;
-  rough=(anodized?.37:.28)+.105*wear.g+.063*brush-.08*bevel;
+  rough=(anodized?.37:.28)+.105*wear.g+.063*brush+.10*salt-.08*bevel;
   spec=.48;ao=.82+.18*wear.r;
   bump=marks*.044;
  }else if(tag>.66 && tag<.86){

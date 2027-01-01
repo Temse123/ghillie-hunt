@@ -522,7 +522,9 @@ func event(kind:String,a:Array)->void:
 			if a[0]==session.local_id:cam.toss()
 			var thrower=session.players.get(a[0])
 			if thrower and is_instance_valid(thrower.mesh_body):thrower.mesh_body.toss()
-		"stone_land":whisper("stone_land",a[0],-2.)
+		"stone_land":
+			tells.stone_land(a[0])
+			whisper("stone_land",a[0],-2.)
 		"mark":
 			glass.note(a)
 			sound.ui("mark")
@@ -530,7 +532,7 @@ func event(kind:String,a:Array)->void:
 			if p:sound.reload_at(p.eye_pos(),p.gun,p==session.me())
 		"impact":
 			markers.end_trace(a[4])
-			markers.burst(a[0],a[1])
+			tells.impact(a)
 			sound.land_round(a[0],a[3]!=0)
 			bullet.landed(a)
 			if a[2]==session.local_id and a[3]:

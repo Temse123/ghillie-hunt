@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
+#include "res://shaders/breeze.gdshaderinc"
+#include "res://shaders/habit.gdshaderinc"
 #include "res://shaders/relief.gdshaderinc"
 #include "res://shaders/snow.gdshaderinc"
 uniform sampler2D sheet:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
@@ -8,37 +10,49 @@ uniform float motion=1.;
 uniform float quality=1.;
 uniform float rain=0.;
 uniform vec3 walker=vec3(0.,-100.,0.);
-varying float tree;
-varying float needle;
-varying flat float detail;
+// Tint and hue, then needle leaf or broad leaf and how much relief to draw.
+varying vec4 coat;
+varying vec2 site;
 void vertex(){
- detail=quality*(1.-smoothstep(12.,29.,-MODELVIEW_MATRIX[3].z/max(.1,PROJECTION_MATRIX[1][1])));
- needle=step(.5,COLOR.b);
- vec3 w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
- // Trunk sway matches bark.gdshader so twigs stay on their branches.
- float gust=sin(TIME*1.28+dot(w.xz,vec2(.23,.25)));
- float wind=clamp(VERTEX.y*.105,0.,1.);
- VERTEX.x+=wind*wind*motion*.085*gust;
+ float detail=quality*(1.-smoothstep(12.,29.,-MODELVIEW_MATRIX[3].z/max(.1,PROJECTION_MATRIX[1][1])));
+ float needle=step(.5,COLOR.b);
+ vec2 root=MODEL_MATRIX[3].xz;
+ vec3 h=chance(root+.37);
  float free=COLOR.a;
- float swell=.55+.45*sin(TIME*.41+dot(w.xz,vec2(.05,.04)));
- float flutter=sin(dot(w,vec3(1.3,2.7,.26))+TIME*2.22)+.42*sin(dot(w,vec3(6.1,3.7,7.3))+TIME*(5.1-1.8*needle));
- VERTEX.xz+=motion*swell*free*vec2(.085*gust,.05*flutter);
- VERTEX.y+=motion*swell*free*.05*flutter;
+ // Trunk and bough sway match bark.gdshader, so twigs stay on their branches.
+ vec3 move=sway(VERTEX,root);
+ VERTEX=habit(VERTEX,root);
+ vec3 w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+ // Leaves shiver on top of that, more of them as the gust goes through.
+ float strong=length(gale.xy)*(.45+.75*swell(root));
+ float shiver=sin(7.*flutter+dot(w,vec3(1.3,2.7,.26)))+.5*sin((needle>.5?11.:16.)*flutter+dot(w,vec3(6.1,3.7,7.3)));
+ move+=free*(vec3(gale.x,0.,gale.y)*.10*swell(root)+vec3(.030,.055,-.042)*shiver*strong*mix(1.3,.8,needle));
+ VERTEX+=transpose(mat3(MODEL_MATRIX))*move*motion;
  vec3 diff=w-walker;
  float bend=(1.-smoothstep(.25,1.33,length(diff)))*free;
  VERTEX+=transpose(mat3(MODEL_MATRIX))*vec3(diff.x,-.22,diff.z)*bend*.59;
- tree=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(12.98,78.23)))*4375.85);
+ // Hue and depth drift per tree, then per twig. A few twigs have died back.
+ float hue=clamp(COLOR.r+(h.x-.5)*.62,0.,1.);
+ float twig=fract(COLOR.r*173.3+h.y*9.1);
+ vec3 broad=mix(vec3(.84,.92,.68),vec3(1.14,1.01,.60),hue);
+ vec3 needles=mix(vec3(.84,.96,.92),vec3(1.14,1.05,.80),hue);
+ vec3 tone=mix(broad,needles,needle)*(.86+.28*h.z)*(.90+.2*twig);
+ float dead=smoothstep(.945,.96,fract(COLOR.r*97.7+h.z*5.3));
+ tone=mix(tone,mix(vec3(1.42,.98,.66),vec3(1.7,1.02,.70),needle),dead*.8);
+ coat=vec4(tone,hue);
+ site=vec2(needle,detail);
 }
 void fragment(){
+ vec3 tone=coat.rgb;
+ float hue=coat.a,needle=site.x,detail=site.y;
  vec4 leaf=texture(sheet,UV,-.4);
  ALPHA=leaf.a;
  ALPHA_SCISSOR_THRESHOLD=mix(.46,.40,step(.5,needle));
- // Hue drifts per twig and per tree, from cool shade leaves to sun-yellowed ones.
- float hue=clamp(COLOR.r+(tree-.5)*.42,0.,1.);
- vec3 dye=mix(mix(vec3(.84,.92,.66),vec3(1.26,1.08,.56),hue),mix(vec3(.90,.95,.84),vec3(1.22,1.10,.76),hue),needle);
  float open=COLOR.g;
- vec3 col=leaf.rgb*dye*mix(.92,1.30,needle)*(1.-rain*.24);
- ALBEDO=col*mix(.40,1.,open);
+ // Older leaves deep in the crown are duller than those in the light.
+ vec3 col=leaf.rgb*tone*mix(.96,1.28,needle)*(1.-rain*.24);
+ col=mix(vec3(dot(col,vec3(.30,.59,.11))),col,mix(.80,.95,open));
+ ALBEDO=col*mix(.38,1.,open);
  if(detail>0.){
   vec2 bump=texture(sheet_n,UV).rg*2.-1.;
   NORMAL=relief(NORMAL,VERTEX,UV,bump*.62*detail);
@@ -54,10 +68,11 @@ void fragment(){
  }
  AO=mix(.30,1.,open);
  AO_LIGHT_AFFECT=.4;
- ROUGHNESS=mix(.56,.68,needle)-rain*.24;
+ // Leaf surfaces differ, so no crown shines as one sheet.
+ ROUGHNESS=mix(.62,.72,needle)+.16*(.4-leaf.g)-rain*.24;
  // Edge-on reflection grows with the square of this value, so a large wet value
  // would paint whole trees with grey sky.
- SPECULAR=.10+rain*.05;
- // Thin blades glow yellow-green when the sun is behind them.
- BACKLIGHT=col*mix(vec3(1.05,1.20,.38),vec3(.42,.50,.24),needle)*mix(.55,1.,open)*(1.-.62*snow);
+ SPECULAR=.085+rain*.05;
+ // Thin leaves glow when the sun is behind them.
+ BACKLIGHT=col*mix(vec3(.88,.98,.42),vec3(.40,.47,.28),needle)*mix(.45,1.,open)*(1.-.62*snow);
 }

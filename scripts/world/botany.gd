@@ -83,8 +83,9 @@ func tube(list:PackedInt32Array,start:int,rows:int,sides:int,columns:int)->void:
 # A bent, folded cutout with its stem at `a`. Three columns give the card a
 # ridge, so it keeps some volume when seen from the side. `heart` is the centre
 # of the plant's mass: normals lean away from it for soft, rounded shading.
-# Colour holds (hue, sky exposure, atlas flag, freedom to move).
-func card(a:Vector3,b:Vector3,span:Vector3,window:Rect2,heart:Vector3,shade:Color,sag:float=.12,arch:float=.1,rows:int=3)->void:
+# Colour holds (hue, sky exposure, atlas flag, freedom to move). `foot` narrows the
+# lowest edge, picture and all: grass tiles are empty beside the roots.
+func card(a:Vector3,b:Vector3,span:Vector3,window:Rect2,heart:Vector3,shade:Color,sag:float=.12,arch:float=.1,rows:int=3,foot:float=1.)->void:
 	var k:=vertices.size()
 	var face:=span.cross(b-a).normalized()
 	if face.dot((a+b)*.5-heart)<0.:face=-face
@@ -94,10 +95,10 @@ func card(a:Vector3,b:Vector3,span:Vector3,window:Rect2,heart:Vector3,shade:Colo
 		var t:=float(i)/rows
 		var center:=a.lerp(b,t)+Vector3.UP*arch*length*(4.*t*(1.-t))
 		for j in 3:
-			var side:=j-1.
+			var side:=(j-1.)*(foot if i==0 else 1.)
 			var p:=center+span*side+(face*-sag*absf(side)*wide)+Vector3.DOWN*sag*.35*wide*absf(side)
 			var n:=((p-heart).normalized()*.72+face*.42+Vector3.UP*.22+span/wide*side*.25).normalized()
-			point(p,n,window.position+window.size*Vector2(j*.5,1.-t),Color(shade.r,shade.g,shade.b,shade.a*t))
+			point(p,n,window.position+window.size*Vector2(.5+.5*side,1.-t),Color(shade.r,shade.g,shade.b,shade.a*t))
 	for i in rows:
 		for j in 2:
 			var c:=k+i*3+j
