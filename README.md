@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.5.3
+# Ghillie Hunt 1.5.4
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,14 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.5.3**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.3.exe) | The newest version. It also plays with 1.4 to 1.5.2. |
+| [**1.5.4**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.4.zip) | The newest version, as one zip. Unzip it and open **Ghillie Hunt.exe**. It also plays with 1.4 to 1.5.3. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## One package   ·   1.5.4
+
+The same game as 1.5.3, packed in one zip with the dedicated server launcher, the notes and the licenses.
 
 ## Cleaner close shots   ·   1.5.3
 
