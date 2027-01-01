@@ -112,9 +112,35 @@ static func dress(g:G,pattern:Array,lo:float,hi:float,rows:int,around:int,length
 			if (j+row*3+part)%5==0 and (part!=1 or out.z>-.41) and part not in [3,5]:
 				g.sprig(root,out,side,reach*.73)
 
+# The coat is cut at the waist. The skirt stays with the hips and the upper part
+# with the chest, tucked a little inside it, so the back can bend and twist.
+const WAIST=-.125
+# Middle of each piece on the coat pattern.
+const CHEST_AT=.10
+const SKIRT_AT=-.2125
+static func skirt(f:F,g:G,cloth:Color,trim:Color)->void:
+	f.finish=F.RIPSTOP
+	f.loft(JACKET.slice(0,8)+[Vector4(-.092,.15,.11,.017)],cloth,32,.046)
+	f.finish=F.CANVAS
+	f.loft([Vector4(-.224,.187,.14,.012),Vector4(-.218,.194,.143,.012),Vector4(-.166,.184,.14,.012),Vector4(-.162,.175,.132,.012)],trim)
+	f.add("box",Vector3(0,-.195,-.136),Vector3(.088,.05,.019),TRIM)
+	f.add("box",Vector3(0,-.195,-.147),Vector3(.046,.027,.005),trim)
+	for sx in [-1.,1.]:f.add("box",Vector3(sx*.18,-.19,.021),Vector3(.061,.119,.127),trim)
+	dress(g,JACKET,-.321,-.115,4,36,.169,0)
+	# The underside of the jacket tilts into view when the hips fold.
+	# Wrap the hem under the seat and overlap the tops of the trousers.
+	for i in 35:
+		var a:=lerpf(-.35,PI+.35,i/34.)
+		var out:=Vector3(cos(a),0.,sin(a))
+		var side:=Vector3(-out.z,0.,out.x)
+		var p:=Vector3(.192*out.x,-.327,.019+.153*out.z)
+		g.spray(p,out,side,Vector3.DOWN+out*.44,.164)
+		g.spray(p,Vector3.DOWN,side,Vector3.DOWN*.52-out,.139)
+		if i%2==0:g.knot(p,out,side,Vector3.DOWN+out*.53,.16)
+
 static func jacket(f:F,g:G,cloth:Color,trim:Color)->void:
 	f.finish=F.RIPSTOP
-	f.loft(JACKET,cloth,32,.046)
+	f.loft([Vector4(-.225,.10,.08,.014),Vector4(-.205,.158,.110,.012),Vector4(-.154,.160,.118,.01)]+JACKET.slice(6),cloth,32,.046)
 	# High stand collar, front placket and low-profile load-bearing vest.
 	f.loft([Vector4(.258,.145,.121,.004),Vector4(.32,.123,.116,0),Vector4(.378,.116,.117,0)],trim,24,.033)
 	f.finish=F.CANVAS
@@ -127,10 +153,7 @@ static func jacket(f:F,g:G,cloth:Color,trim:Color)->void:
 			f.add("box",Vector3(x,.076+.031*band,-.157+.001*band+x*x*1.82),
 				Vector3(.046,.022,.012),cloth,Basis(Vector3.UP,-x*3.5))
 	f.finish=F.CANVAS
-	f.loft([Vector4(-.224,.187,.14,.012),Vector4(-.218,.194,.143,.012),Vector4(-.166,.184,.14,.012),Vector4(-.162,.175,.132,.012)],trim)
 	f.add("round",Vector3(0,.056,.133),Vector3(.352,.445,.14),trim)
-	f.add("box",Vector3(0,-.195,-.136),Vector3(.088,.05,.019),TRIM)
-	f.add("box",Vector3(0,-.195,-.147),Vector3(.046,.027,.005),trim)
 	for sx in [-1.,1.]:
 		# Shoulder webbing follows the upper chest, with stitched pouch flaps.
 		f.add("box",Vector3(sx*.123,.152,-.127),Vector3(.049,.255,.027),trim,Basis(Vector3.FORWARD,-sx*.18))
@@ -145,18 +168,7 @@ static func jacket(f:F,g:G,cloth:Color,trim:Color)->void:
 			f.add("box",Vector3(x,-.015,z-.032),Vector3(.082,.062,.015),trim,pouch)
 			f.add("box",Vector3(x,-.052,z-.043),Vector3(.021,.062,.009),cloth,pouch)
 			f.add("box",Vector3(x,-.048,z-.05),Vector3(.025,.024,.009),TRIM,pouch)
-		f.add("box",Vector3(sx*.18,-.19,.021),Vector3(.061,.119,.127),trim)
-	dress(g,JACKET,-.321,.324,11,36,.169,0)
-	# The underside of the jacket tilts into view when the hips fold.
-	# Wrap the hem under the seat and overlap the tops of the trousers.
-	for i in 35:
-		var a:=lerpf(-.35,PI+.35,i/34.)
-		var out:=Vector3(cos(a),0.,sin(a))
-		var side:=Vector3(-out.z,0.,out.x)
-		var p:=Vector3(.192*out.x,-.327,.019+.153*out.z)
-		g.spray(p,out,side,Vector3.DOWN+out*.44,.164)
-		g.spray(p,Vector3.DOWN,side,Vector3.DOWN*.52-out,.139)
-		if i%2==0:g.knot(p,out,side,Vector3.DOWN+out*.53,.16)
+	dress(g,JACKET,-.150,.324,8,36,.169,0)
 	# Irregular second mantle bridges the neck and upper arms.
 	for j in 42:
 		var a:=TAU*j/42.
@@ -301,10 +313,35 @@ static func limb(f:F,g:G,cloth:Color,trim:Color,j:int)->void:
 static func piece(j:int,skin:int)->Mesh:
 	var f:=F.new()
 	var g:=G.new(skin,j)
-	if j==0:jacket(f,g,FATIGUES,WEBBING)
+	if j==0:
+		jacket(f,g,FATIGUES,WEBBING)
+		centre(f,g,CHEST_AT)
+	elif j==10:
+		skirt(f,g,FATIGUES,WEBBING)
+		centre(f,g,SKIRT_AT)
 	elif j==1:hood(f,g,K.tint(skin,1).lerp(K.tint(skin,2),.42).darkened(.12))
 	else:limb(f,g,FATIGUES,WEBBING,j)
 	return g.finish(cut(f,skin))
+
+static func centre(f:F,g:G,at:float)->void:
+	for i in f.positions.size():f.positions[i].y-=at
+	for i in g.pos.size():g.pos[i].y-=at
+
+# Field glasses, eyecups toward +Z, held up while a hunter looks through them.
+static func field_glasses()->Mesh:
+	if boots.has("glass"):return boots["glass"]
+	var f:=F.new()
+	for sx in [-1.,1.]:
+		var at:=Vector2(.036*sx,0.)
+		f.finish=F.RUBBER
+		f.lathe([Vector2(.066,.012),Vector2(.066,.019),Vector2(.045,.0185),Vector2(.040,.022),Vector2(.004,.026),Vector2(-.030,.028),Vector2(-.066,.031),Vector2(-.070,.029),Vector2(-.070,.024),Vector2(-.062,.0235)],at,TRIM,18)
+		f.finish=F.LENS
+		f.add("round",Vector3(at.x,0.,-.061),Vector3(.046,.046,.006),Color(.3,.3,.3))
+	f.finish=F.POLYMER
+	f.add("box",Vector3(0,.004,-.004),Vector3(.052,.018,.062),TRIM)
+	f.rod(Vector3(0,.018,-.024),Vector3(0,.018,.016),.014,LEATHER)
+	boots["glass"]=f.bake(F.fabric())
+	return boots["glass"]
 
 static func cut(f:F,skin:int)->Mesh:
 	if K.plain(skin):f.dye(skin)

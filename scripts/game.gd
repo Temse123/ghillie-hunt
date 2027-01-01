@@ -520,6 +520,8 @@ func event(kind:String,a:Array)->void:
 			tells.throw_stone(a)
 			whisper("stone_throw",a[1],-8.)
 			if a[0]==session.local_id:cam.toss()
+			var thrower=session.players.get(a[0])
+			if thrower and is_instance_valid(thrower.mesh_body):thrower.mesh_body.toss()
 		"stone_land":whisper("stone_land",a[0],-2.)
 		"mark":
 			glass.note(a)
@@ -563,6 +565,7 @@ func pose_players(dt:float,actor)->void:
 		if !is_instance_valid(p.mesh_body):
 			p.mesh_body=Body.new()
 			markers.add_child(p.mesh_body)
+			p.mesh_body.wearer=p
 		var model=p.mesh_body
 		if model.style!=p.suit or model.gun_view.model!=p.gun or model.gun_view.wrap!=p.wrap:model.setup(p.suit,p.gun,p.wrap)
 		model.visible=p.alive() and p.life>0 and (p!=actor or (p!=mine or cfg.values.view==1) and cam.aim<.49 and cam.chase_distance>.54)

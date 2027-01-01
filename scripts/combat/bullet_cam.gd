@@ -142,7 +142,7 @@ func fallen(shooter,q,power:Vector3)->bool:
 		stop()
 		release()
 	var body=q.mesh_body
-	var shape:={"pid":q.pid,"name":q.callsign,"by":shooter.callsign if shooter else "","power":power,"speed":q.velocity,"suit":body.style,"gun":body.gun_view.model,"wrap":body.gun_view.wrap,"at":body.global_transform,"rifle":body.gun_view.transform,"limbs":[],"boots":[],"since":Time.get_ticks_msec()}
+	var shape:={"pid":q.pid,"name":q.callsign,"by":shooter.callsign if shooter else "","power":power,"speed":q.velocity,"suit":body.style,"gun":body.gun_view.model,"wrap":body.gun_view.wrap,"at":body.global_transform,"rifle":body.gun_view.transform,"limbs":[],"boots":[],"swing":body.pace.duplicate(),"drift":body.gait.vel,"since":Time.get_ticks_msec()}
 	for limb in body.limbs:shape.limbs.append(limb.transform)
 	for boot in body.footwear:shape.boots.append(boot.transform)
 	last={"body":shape,"rag":null}
@@ -194,6 +194,7 @@ func begin(shot:Dictionary,hit:Vector3,normal:Vector3,body:Dictionary,for_all:bo
 	for i in stand.limbs.size():stand.limbs[i].transform=body.limbs[i]
 	for i in stand.footwear.size():stand.footwear[i].transform=body.boots[i]
 	stand.gun_view.transform=body.rifle
+	stand.pace=body.swing;stand.gait.vel=body.drift
 	stand.gun_view.animate(0.,0.)
 	chest=body.at*Vector3(body.limbs[0].origin)
 	sight=chest;torso=null
@@ -414,6 +415,7 @@ func release()->void:
 		for i in stand.limbs.size():stand.limbs[i].transform=body.limbs[i]
 		for i in stand.footwear.size():stand.footwear[i].transform=body.boots[i]
 		stand.gun_view.transform=body.rifle
+		stand.pace=body.swing;stand.gait.vel=body.drift
 		pace=1.;topple()
 	confirm()
 
