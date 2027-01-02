@@ -123,7 +123,7 @@ The same game as 1.5.3, packed in one zip with the dedicated server launcher, th
 
 - **Stalk**, the new main mode. You hold a contract on one other hunter, and someone holds one on you. Every 25 seconds you get a rough direction and distance, never a position. Your contract is worth 3 points, anyone else 1. The first to 15 wins. With two players it is a duel. All six earlier modes are still there under **Match rules**.
 - **Shoot and move.** Stay within 15 m of the spot you fired from for 30 seconds and crows gather over you. You are warned first. Waiting without firing never brings them.
-- **Signs.** Grass leans where someone passed and rises again within about 40 seconds. A flattened patch shows where someone lay, and a spent case where they fired.
+- **Signs.** A spent case shows where someone fired. Until 1.5.5, grass also leaned where someone passed.
 - **Wind and zero.** Rounds drift a little in the wind. **E** and **Q** set the scope zero from 50 to 300 m. The scope has mil marks.
 - **Binoculars** on **B**. Fire measures the distance. **X** marks a spot for your team.
 - **Steady aim.** Lie down, rest the rifle on something solid, and hold your breath. Sprinting makes your aim shake for a while.
