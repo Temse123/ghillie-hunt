@@ -1,4 +1,4 @@
-# Ghillie Hunt 1.5.5
+# Ghillie Hunt 1.5.6
 
 Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 people
 
@@ -6,10 +6,16 @@ Windows x64 • Godot 4.8 • Forward+ / Vulkan • Jolt • ENet • 2–16 peo
 
 | Version | What it is |
 |---|---|
-| [**1.5.5**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.5.zip) | The newest version, as one zip. Unzip it and open **Ghillie Hunt.exe**. It also plays with 1.4 to 1.5.4. |
+| [**1.5.6**](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-1.5.6.zip) | The newest version, as one zip. Unzip it and open **Ghillie Hunt.exe**. It also plays with 1.4 to 1.5.5. |
 | [0.9.9](https://github.com/Temse123/ghillie-hunt/raw/main/download/Ghillie-Hunt-0.9.9.exe) | The last version with Map#1 to Map#3. |
 
 Older test builds are in [download](download).
+
+## Grass stays up   ·   1.5.6
+
+- **Grass no longer gets crushed.** Walking, crawling, sliding and lying in grass leave it standing, so nobody leaves a trail through it. It still moves in the wind.
+- Footprints in snow, hollows where somebody lay in snow and spent cases are unchanged.
+- **Plays with 1.4 to 1.5.5,** but everyone who wants the grass to stay up needs 1.5.6.
 
 ## Fewer freezes   ·   1.5.5
 

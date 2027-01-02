@@ -6,6 +6,10 @@ The previous Windows game was an Electron and Three.js build. Its movement sampl
 
 Godot 4.8 stable, Forward+, Vulkan, Jolt, fixed 60 Hz physics. The game uses native GDScript, procedural meshes, scanned materials and an animated glTF deer. Windows x64 release and debug templates are kept outside the project. No matchmaking account, web runtime or bots.
 
+## Grass stays up 1.5.6
+
+world/signs.gd no longer bends the tall grass or lays crushed stems, and signs.gdshader is gone. It keeps the spent cases and, on snow, the hollows. tests/grass_stands.gd walks, crawls and lies in the real grass and compares every clump. Nothing on the network changed, so R.NET_REV stays 107 and the signs rule keeps its name.
+
 ## Close shots 1.5.3
 
 shot() builds the close reports and distant() the source for the far ones, so each can change alone. The crackle came from rounding off peaks up to twice full scale and from single spikes in the layered recordings. even() and ceiling() replace the rounding. CLOSE_DB and CLOSE_ECHO in sound.gd make close shots softer and dry, fading out between 20 and 55 m.
